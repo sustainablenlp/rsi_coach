@@ -35,10 +35,10 @@ so a learner is never studying a curriculum that quietly went obsolete.
 
 | Layer | What it does | What it is NOT |
 |---|---|---|
-| **(1) Curated reading graph** | A competency map → ordered nodes (concepts, papers, docs, videos) with attribution + links, prerequisites, and "still current / background / deprecated" status. Seed: Brandon's NLP / software-engineering lists. | Not a link aggregator. Not copied content. Links + interpretation, not republication. |
+| **(1) Curated reading graph** | A competency map → ordered nodes (concepts, papers, docs, videos) with attribution + links, prerequisites, and "still current / background / deprecated" status. Seed: the project's NLP / software-engineering lists. | Not a link aggregator. Not copied content. Links + interpretation, not republication. |
 | **(2) Diagnostic coach** | Reads a learner's *attempt* (code, design doc, decomposition, eval result), classifies the stuck point, gives one small hint, asks for a teach-back, then fans out to a variant that isolates the same stuck subskill. Iterative, not one-shot. | Not a solution generator. Not a grader. No full answer until attempt + teach-back. |
 | **(3) Practice bridge** | Practice happens where practice already lives — LeetCode for coding, a build repo for projects, a client-simulation script for FDE. The companion maps the practice back to the competency it tests and diagnoses the attempt on return. | Not a rebuilt judge, problem bank, or test-case engine. That is scope we deliberately do not take. |
-| **(4) RSI engine (Recursive Self-Improvement, redefined)** | A *curriculum* self-improvement loop, not a self-improving model: track frontier sources → detect change / obsolescence risk → propose add / update / deprecate / replace → human-gated review → publish a versioned changelog → re-route affected learners ("re-study this, skip that"). | Not automatic ingestion. Not "the model rewrites itself." Every curriculum change is versioned and reversible, and a human (initially Brandon) approves it. |
+| **(4) RSI engine (Recursive Self-Improvement, redefined)** | A *curriculum* self-improvement loop, not a self-improving model: track frontier sources → detect change / obsolescence risk → propose add / update / deprecate / replace → human-gated review → publish a versioned changelog → re-route affected learners ("re-study this, skip that"). | Not automatic ingestion. Not "the model rewrites itself." Every curriculum change is versioned and reversible, and a human maintainer initially approves it. |
 
 **Core loop, in a learner's week:**
 Read (graph) → Attempt (external practice / build) → Diagnose (coach classifies
@@ -272,28 +272,28 @@ Do not market "all fields" until Phase 3 has passed.
   model routing, small models for classification, larger models only for
   tutoring, and a deterministic taxonomy that survives a model swap.
 - **Distribution:** no audience, no channel, no credential. The test
-  cohorts must come from communities where Brandon already has credibility
-  (his own lists, AI/ML circles), not from paid ads.
+  cohorts must come from communities where the project already has credibility
+  (its existing lists and AI/ML circles), not from paid ads.
 - **Obsolescence of the RSI sources themselves:** a changelog source can
   die, paywall, or get spammed. The gate + versioning protects learners
   from a bad source, but not from a missing one.
 
 ## 11. Monetisation — PARKED, by design
 
-No pricing, no subscription model, no churn target in this plan, per
-Brandon's direction (2026-11-04). Revisit only after T1–T3, with the
+No pricing, no subscription model, no churn target in this plan, per the
+project direction set on 2026-11-04. Revisit only after T1–T3, with the
 evidence in hand: who transfers, who returns for the changelog, and what
 they would pay for *that* — not for a generic "course". Options to revisit
 later (not decisions): one-time competency packs, a changelog subscription
 for working engineers, or a bootcamp cohort. Do not pick one now.
 
-## 12. Open decisions for Brandon
+## 12. Open decisions for the maintainer
 
 1. Phase 0 cohort: who are the first 5–10 learners for T1, and where do
    they come from?
 2. First competency: "ship a RAG agent" (AI Eng) vs a DP fan-out (coding
    diagnostic, fastest feedback) — which do we prove first?
-3. Human gate: is Brandon the sole RSI reviewer in Phase 1, or do we recruit
+3. Human gate: is the maintainer the sole RSI reviewer in Phase 1, or do we recruit
    one domain reviewer per role?
 4. Brand: working title only. Do not name it until T1 passes.
 

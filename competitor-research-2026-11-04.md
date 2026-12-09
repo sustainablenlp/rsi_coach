@@ -258,7 +258,7 @@ warning: every piece is contested by someone bigger.
   re-host it, and do not plan an integration that depends on an API that
   does not exist.
 - **What we CAN build on:** ByteByteGo as a *curriculum map / seed source*,
-  the same way we use Brandon's own lists. That means, in our graph:
+  the same way we use the project's initial reading lists. That means, in our graph:
   a Node per public topic (title, chapter, free-guide / newsletter URL,
   what it teaches, which competency it serves), linked with attribution,
   never copied. Example: Node "Design a rate limiter" → competency
@@ -365,7 +365,7 @@ This is the list we must not hide from ourselves. In Phase 1, we lack:
   pressure are a retention machine we do not have. Our habit is a weekly
   changelog — weaker, by design, in Phase 1.
 - **Distribution.** Every competitor above has learners, a brand, or a
-  catalog. We have Brandon's lists and his credibility in AI/ML circles.
+  catalog. We have the project's initial reading lists and credibility in AI/ML circles.
   That is the starting distribution, not a channel.
 - **Verified learning outcomes.** Coursera can cite pass-rate lifts;
   Khanmigo can cite pilot growth. We have no outcome data yet. T1 exists
@@ -405,7 +405,7 @@ not differentiated — and T1/T2 are designed to test exactly that.
 
 ## 7. Core values vs competitors (added 2026-11-08)
 
-Brandon's 7 core values, ranked as in the Business Plan §3a:
+The project's 7 core values, ranked as in the Business Plan §3a:
 
 | # | Core value | Who already does it well | Where we can win |
 |---|---|---|---|

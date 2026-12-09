@@ -42,9 +42,8 @@
 
 ### 2.2 Backend
 - **Python 3.12 + FastAPI + Pydantic v2.** Reason: the whole domain is
-  Python-native (LangGraph, Pydantic AI, embeddings, eval harnesses), and
-  Brandon's day job is ML/NLP. A Node backend would add a second language
-  for no benefit.
+  Python-native (LangGraph, Pydantic AI, embeddings, eval harnesses). A Node
+  backend would add a second language for no benefit.
 - **Agent / workflow layer:**
   - **LangGraph** for stateful, durable, resumable workflows: study-plan
     state machine, coach session state machine, RSI pipeline. Chosen over
@@ -279,7 +278,7 @@ isolates it). The taxonomy is curated data, edited like the reading graph
 Sources (per competency, curated list, not the whole web):
   arXiv (cs.CL, cs.LG, cs.AI), framework changelogs (LangGraph, OpenAI
   Agents SDK, CrewAI, AutoGen), model release notes, hiring guides,
-  production post-mortems, Brandon's own reading lists (seed)
+  production post-mortems, and the project's initial reading lists (seed)
     ↓ (daily, arq worker)
 Normaliser: title, date, source, links, raw text → one record
     ↓
@@ -306,7 +305,7 @@ Effectiveness loop: compare transfer rates for learners who re-studied
 ```
 
 **Solo-operability note:** Phase 1 RSI is *weekly, manual-assisted*:
-the worker proposes, Brandon reviews in <30 minutes / week. Daily
+the worker proposes, and a maintainer reviews in <30 minutes / week. Daily
 automation is Phase 2, only after the proposal quality is proven.
 A bad auto-update is worse than a slow manual one.
 
@@ -330,7 +329,7 @@ A bad auto-update is worse than a slow manual one.
 
 | Week | Deliverable | Done when |
 |---|---|---|
-| 1 | Reading graph + competency map for "ship a RAG agent", seeded from Brandon's lists, in Postgres + Next.js reading UI | A learner can follow the map, in order, with links |
+| 1 | Reading graph + competency map for "ship a RAG agent", seeded from the project's initial lists, in Postgres + Next.js reading UI | A learner can follow the map, in order, with links |
 | 2 | Attempt store + Practice Bridge (LeetCode link + paste + GitHub link) | A learner can attach an attempt to a Node |
 | 3 | Coach state machine + DP taxonomy + hint ladder (LangGraph + Pydantic AI) | A DP attempt gets classified, hinted, and teach-backed without leaking a solution |
 | 4 | RAG + agent taxonomies + fan-out maps | Same loop works for a RAG design attempt |
@@ -356,7 +355,7 @@ client role-play + a rubric, not a free chat).
   success claim. Transfer, classification accuracy, and RSI accuracy are
   the metrics.
 
-## 10. Open technical decisions for Brandon
+## 10. Open technical decisions for the maintainer
 
 1. First competency: "ship a RAG agent" (AI Eng, integrated) vs DP fan-out
    (coding diagnostic, fastest feedback)? The doc is written to do DP
@@ -366,6 +365,6 @@ client role-play + a rubric, not a free chat).
 3. Hosting: Vercel + Fly.io/Railway + Supabase/Neon + Upstash is the
    default solo stack. Any of these can be swapped without changing the
    data model.
-4. Human gate: Brandon alone in Phase 1, or one reviewer per role?
+4. Human gate: maintainer alone in Phase 1, or one reviewer per role?
    The review queue supports multiple reviewers; the decision is about
    time, not code.

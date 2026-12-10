@@ -174,14 +174,16 @@ only what the learner stated or did in the product.
 ## 4. Data model (core tables, simplified)
 
 ```
-User(id, email, created_at, deleted_at)  -- soft delete, GDPR-style
+User(id, email, created_at, deleted_at, purge_after)  -- access is revoked on deletion request
 Competency(id, role, slug, name, description, level)  -- AI Eng / MLE / FDE
-Node(id, competency_id, slug, title, kind, source_url, source_type,
+Node(id, slug, title, kind, source_url, source_type,
      status, version, created_at)  -- kind: concept|paper|doc|video|exercise
      -- status: current | background | deprecated | draft
+NodeCompetency(node_id, competency_id, position, required)  -- one canonical Node can serve shared core tracks
 Edge(from_node_id, to_node_id, kind)  -- kind: prerequisite | related | replaces
 Plan(id, user_id, competency_id, version, status)  -- a learner's path
-PlanStep(id, plan_id, node_id, state)  -- state: not_started|reading|attempted|coached|transferred|re_study
+PlanStep(id, plan_id, node_id, state, revision, supersedes_step_id,
+         migration_reason)  -- append-only; state: not_started|reading|attempted|coached|transferred|re_study
 Attempt(id, user_id, node_id, kind, artefact_text, artefact_url,
         external_source, created_at)
   -- kind: code | design_doc | decomposition | eval_result | client_sim
@@ -201,16 +203,23 @@ Changelog(id, version, published_at, summary)  -- "what changed this week"
 ChangelogEntry(changelog_id, proposal_id, learner_impact)
 LearnerNote(id, user_id, node_id, note_text, created_at)  -- learner's own notes
   -- notes are retrievable by the tutor, never dumped wholesale into a prompt
+DeletionRequest(id, user_id, requested_at, key_destroyed_at, purged_at)  -- auditable deletion workflow; no learner content
 ```
 
 **Key invariants:**
 - A Node is never edited in place. A change creates a new version + a
-  ChangeProposal + a ChangelogEntry. Learners see "v3, supersedes v2 (2026-…)"
-  and a migration note.
-- A PlanStep's state is the only progress signal. No score column. Transfer
-  is recorded when a learner solves an *unseen variant* after coaching.
-- An Attempt is immutable. A Diagnosis can be corrected, but the original
-  attempt stays — the tutor learns from its own misclassifications.
+  ChangeProposal + a ChangelogEntry. `NodeCompetency` lets that one canonical
+  version appear in every relevant role track without duplicating its RSI
+  history. Learners see "v3, supersedes v2 (2026-…)" and a migration note.
+- A PlanStep's state is the only progress signal. No score column. Steps are
+  append-only: a curriculum migration creates a new revision that points to
+  `supersedes_step_id`; it never rewrites the historical node or state.
+  Transfer is recorded when a learner solves an *unseen variant* after
+  coaching.
+- An Attempt is immutable while the account exists. A Diagnosis can be
+  corrected, but the original attempt stays — the tutor learns from its own
+  misclassifications. Account deletion is the explicit exception and removes
+  the attempt through the retention workflow below.
 
 ## 5. Diagnostic coach — the core loop, in detail
 
@@ -296,9 +305,12 @@ Human review queue (web UI, one screen per proposal):
 Publish: new Node version + ChangelogEntry + Changelog (weekly digest)
     ↓
 Re-router: for every Plan with a PlanStep on a changed Node:
-  - deprecated → state = re_study, with the replacement Node linked
-  - updated → state = reading (re-read the diff, not the whole node)
-  - replaced → PlanStep points to the new Node, old progress migrated
+  - deprecated → append a `re_study` revision, linked to the replacement Node
+  - updated → append a `reading` revision for the new Node version (re-read
+    the diff, not the whole node)
+  - replaced → append a revision pointing to the replacement Node, with the
+    prior PlanStep linked by `supersedes_step_id`; historical progress remains
+    on the old step and the migration reason is recorded
     ↓
 Effectiveness loop: compare transfer rates for learners who re-studied
   vs learners who did not. Feed that back into the risk score.
@@ -315,11 +327,20 @@ A bad auto-update is worse than a slow manual one.
   No copying of paid books / courses / LeetCode problem statements.
   If a source is paywalled, the Node is a pointer + a "why it matters"
   note, not a reproduction.
-- **Privacy:** Learner notes, resumes, and attempts are stored encrypted
-  at rest, retrievable by the learner, deletable on request. Tutor prompts
-  use a short profile + retrieved notes, never a full resume dump.
-  Langfuse traces redact PII by default; a trace must never contain a
-  resume, a password, or a private repo link.
+- **Privacy and deletion:** Learner notes, resumes, attempts, persona data,
+  uploaded artefacts, and their embeddings are encrypted with a per-user data
+  key. A deletion request immediately revokes access and destroys that key
+  (making encrypted database rows and object-store uploads unreadable), then
+  queues physical deletion of the relational rows, pgvector embeddings,
+  object-store artefacts, Redis session/cache entries, and any identified
+  third-party trace payloads. `DeletionRequest` retains only the request
+  audit timestamps after the purge. Application logs must contain only
+  redacted operational metadata; trace payloads must never contain a resume,
+  password, or private-repo link and are deleted with the user. Encrypted
+  backups expire after a fixed 35-day lifecycle; they are never restored to
+  production after a deletion request, and the destroyed user key keeps their
+  retained backup ciphertext unreadable. Tutor prompts use a short profile +
+  retrieved notes, never a full resume dump.
 - **Safety:** No live-interview assistance. No disallowed content. The
   coach refuses to solve a problem the learner says is a live interview
   or take-home under a no-AI rule, and offers to teach the underlying

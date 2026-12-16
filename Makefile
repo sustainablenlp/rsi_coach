@@ -1,9 +1,9 @@
 PYTHON ?= python3.12
-VENV := .venv
-VENV_PYTHON := $(VENV)/bin/python
+VENV ?= .venv
+VENV_PYTHON ?= $(VENV)/bin/python
 VENV_PIP := $(VENV_PYTHON) -m pip
 
-.PHONY: all venv resolve-requirements tests test-rls supabase-start run-dev stop-dev reset-dev-db release clean
+.PHONY: all venv resolve-requirements tests test-rls supabase-start run run-dev stop-dev reset-dev-db migrate-remote release clean
 
 # The default target prepares the project and runs its test suite.
 all: tests
@@ -29,6 +29,8 @@ test-rls: venv resolve-requirements supabase-start
 	./scripts/supabase.sh test db
 
 # Local Supabase keeps PostgreSQL and Auth data in Docker-managed local volumes.
+run: venv resolve-requirements run-dev
+
 run-dev: venv resolve-requirements supabase-start
 	./scripts/supabase.sh migration up --local
 	./scripts/supabase.sh status --output-format json | $(VENV_PYTHON) scripts/export-local-supabase-env.py > .env.local
@@ -41,17 +43,16 @@ stop-dev: venv resolve-requirements
 reset-dev-db: venv resolve-requirements supabase-start
 	./scripts/supabase.sh db reset
 
-# Production deploy requires successful unit and local RLS tests.
+# Apply migrations to the explicit environment selected by the deployment job.
+migrate-remote: venv resolve-requirements
+	@: "$${SUPABASE_ACCESS_TOKEN:?Set SUPABASE_ACCESS_TOKEN first}" "$${SUPABASE_DB_PASSWORD:?Set SUPABASE_DB_PASSWORD first}" "$${SUPABASE_PROJECT_REF:?Set SUPABASE_PROJECT_REF first}"
+	@./scripts/supabase.sh db push --remote="$$SUPABASE_PROJECT_REF" --skip-vault --yes
+
+# Push the matching tag so GitHub runs the same gated release for every operator.
 release: tests test-rls
-	@test -n "$(SUPABASE_ACCESS_TOKEN)" || (echo "Set SUPABASE_ACCESS_TOKEN first"; exit 1)
-	@test -n "$(SUPABASE_DB_PASSWORD)" || (echo "Set SUPABASE_DB_PASSWORD first"; exit 1)
-	@test -n "$(VERCEL_ORG_ID)" || (echo "Set VERCEL_ORG_ID first"; exit 1)
-	@test -n "$(VERCEL_PROJECT_ID)" || (echo "Set VERCEL_PROJECT_ID first"; exit 1)
-	@test -n "$(SUPABASE_PROJECT_REF)" || (echo "Set SUPABASE_PROJECT_REF first"; exit 1)
-	./scripts/supabase.sh link --project-ref "$(SUPABASE_PROJECT_REF)"
-	./scripts/supabase.sh db push --remote
-	vercel link --yes --scope "$(VERCEL_ORG_ID)" --project "$(VERCEL_PROJECT_ID)"
-	vercel deploy --prod --yes
+	@tag="$$($(VENV_PYTHON) scripts/release-tag.py)" && \
+	  test "$$(git rev-parse --verify "refs/tags/$$tag^{commit}")" = "$$(git rev-parse HEAD)" && \
+	  git push origin "refs/tags/$$tag" || { echo 'Release requires a matching local tag at HEAD and permission to push it.' >&2; exit 1; }
 
 clean:
 	rm -rf $(VENV) __pycache__ tests/__pycache__

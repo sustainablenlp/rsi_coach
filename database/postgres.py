@@ -10,6 +10,8 @@ from psycopg2.extras import RealDictCursor
 
 
 _authenticated_user_id = ContextVar("authenticated_user_id", default=None)
+PROBE_CONNECT_TIMEOUT_SECONDS = 5
+PROBE_STATEMENT_TIMEOUT = "5s"
 
 
 @contextmanager
@@ -39,11 +41,15 @@ def require_database_url() -> str:
 
 
 @contextmanager
-def database_cursor():
+def database_cursor(*, read_only: bool = False):
     """Yield a PostgreSQL cursor in a transaction governed by Supabase RLS."""
     user_id = current_user_id()
-    with closing(psycopg2.connect(require_database_url())) as connection:
+    connection_options = {"connect_timeout": PROBE_CONNECT_TIMEOUT_SECONDS} if read_only else {}
+    with closing(psycopg2.connect(require_database_url(), **connection_options)) as connection:
         with connection, connection.cursor(cursor_factory=RealDictCursor) as cursor:
+            if read_only:
+                cursor.execute("SET TRANSACTION READ ONLY")
+                cursor.execute("SET LOCAL statement_timeout = %s", (PROBE_STATEMENT_TIMEOUT,))
             cursor.execute("SET LOCAL ROLE authenticated")
             cursor.execute(
                 "SELECT set_config('request.jwt.claims', %s, true)",

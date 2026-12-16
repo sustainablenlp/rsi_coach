@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 import recruiting
 import study
+from auth.release import check_release_target, release_probe_authorized
 from auth.server import authenticated_api_request, public_auth_config
 from database import require_database_url
 
@@ -90,8 +91,23 @@ class RequestHandler(BaseHTTPRequestHandler):
             else:
                 self.send_json({"error": "Not found"}, 404)
 
-    @authenticated_api_request
     def do_POST(self) -> None:
+        if urlparse(self.path).path == "/api/release/check":
+            if not release_probe_authorized(self.headers.get("Authorization", "")):
+                self.send_json({"error": "Not found"}, 404)
+                return
+            try:
+                payload = json_body(self)
+            except ValueError:
+                self.send_json({"error": "Expected a JSON object"}, 400)
+                return
+            response, status = check_release_target(payload)
+            self.send_json(response, status)
+            return
+        self._handle_application_post()
+
+    @authenticated_api_request
+    def _handle_application_post(self) -> None:
         path = urlparse(self.path).path
         parts = path.strip("/").split("/")
         try:

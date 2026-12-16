@@ -2,6 +2,9 @@
 
 ## Current state
 
+- The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.
+
+- Aligned Make and GitHub Actions with the installed `cookiecutter` skill. `make run` aliases local Dev. `make release` pushes the matching version tag after local checks. GitHub Actions verifies the release with local Supabase on the runner, then builds and stages once in Vercel Prod after approval. It applies hosted Supabase migrations before promoting that deployment.
 - Addressed review findings: Auth defaults to owner-only, Study and Recruiting ignore superseded list responses, and `PUT` updates avoid writes when the submitted values already match. Recruiting updates preserve omitted area notes and clear only explicitly blank areas.
 - Study Library and Recruiting UI/API run on a shared Supabase PostgreSQL schema in Dev and Prod.
 - Dev supports Supabase email/password signup and optional configured social providers. Hosted sign-in uses Google and GitHub and requires the configured owner's Supabase user UUID. The browser auth code lives in `frontend/auth/` and token verification lives in `auth/server.py`.
@@ -16,6 +19,7 @@
 
 - Local PostgreSQL/RLS tests still need execution: Docker Desktop is installed but its daemon was stopped at last check.
 - Production owner enrollment, provider credentials, Vercel variables, and Auth redirect URLs need configuration before release.
+- CI/CD requires GitHub production environment credentials. Configure both production reviewer policies and the release probe secret before enabling release credentials. Workflow deployment is pending.
 - Browser/system end-to-end tests remain to add.
 
 ## Verification

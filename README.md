@@ -46,7 +46,27 @@ The project has two tiers. Both use PostgreSQL and the same Supabase migration h
 
 `make run-dev` starts the local Supabase stack, applies pending committed migrations without discarding existing records, writes only the app's local URL, publishable key, and database URL to ignored `.env.local`, and runs the local app. Supabase's secret and service-role keys are not copied into the app environment. Docker (or another Docker-compatible runtime) must be running. `make stop-dev` stops the services; Docker volumes persist. `make reset-dev-db` is an explicit destructive reset that recreates the local schema and seed state. Local Supabase credentials and test users are separate from production.
 
-`make release` is the Dev-to-Prod path. It first runs the unit suite and starts local Supabase to apply migrations and run the RLS policy suite. Then it links the production Supabase project, applies reviewed migrations with `supabase db push`, links the Vercel project, and deploys the production build. Before release, log into Vercel and provide `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to Make. Configure the production Vercel environment variables and Auth redirect domain before deploying. Never use local seed data or development secrets in Prod. Keep schema changes in `supabase/migrations/`. Once Prod holds real records, take a recoverable backup before applying production schema changes. Use a separate Vercel preview when a hosted behavior or UI change needs review.
+### CI and releases
+
+Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests test-rls` for pushes and pull requests against an isolated local Supabase stack on the runner. These checks use no hosted credentials.
+
+For a release, update the version in `pyproject.toml`, merge to `main`, and create the matching local tag at the release commit. For example, version `0.1.0` requires `v0.1.0`. Run `make release` with Python 3.12. It runs the checks locally and pushes only that tag to `origin`.
+
+The [release workflow](.github/workflows/deploy-application.yml) verifies the tag and reruns the checks with local Supabase on the runner. Prod is the only hosted environment.
+
+1. Approve the `production` job. It builds the tagged revision once and stages it in Vercel without assigning the live domain. The staged app checks its own production Auth origin and opens a read-only connection to the Supabase project targeted by the workflow.
+2. Read the migration plan in the run summary. App-only releases continue after the regular approval. If any migrations are pending, confirm a recoverable backup or restore point for this Supabase project before approving `production-migrations`. Enter the exact summary prefix, followed by the backup or restore-point reference, as the approval comment (`backup: <plan ID> <reference>`). The workflow requires an approval comment matching the run attempt and pending migrations, then rechecks the staged project before applying SQL. The reviewer is responsible for confirming that the reference is recoverable.
+3. Before assigning traffic, the staged app must read all four application tables using the production owner's row-level permissions in a read-only transaction. Perform a manual Google and GitHub sign-in check on the first release and whenever Auth configuration changes. The automated check covers database readiness and ownership scope. The sign-in check covers provider login and linking.
+
+Keep routine migrations compatible with the previous app. Add schema first, switch traffic, and remove obsolete schema in a later release. A failure before traffic assignment leaves the previous Vercel deployment live. If migrations already ran, investigate with that schema in place. If the fault appears after promotion, use [Vercel Instant Rollback](https://vercel.com/docs/instant-rollback) in the production project to restore the previous deployment and verify it. Database recovery is a separate decision. Re-run the entire workflow if the migration plan changed or the approval comment was missing, so the reviewer receives a fresh plan and comment prefix.
+
+#### One-time production setup
+
+1. Configure the production Vercel project and hosted Supabase project using the Auth and runtime setup below. The probe accepts the standard `https://<project-ref>.supabase.co` Auth origin and Supabase direct or shared pooler connection strings with an explicit `/postgres` database. Use the same project ref in every release setting.
+2. In GitHub, create `production` and `production-migrations` with required reviewers and restrict both to release tags matching `v*`. Confirm your GitHub plan supports required reviewers for the repository's visibility before adding credentials. Protect `main` and limit creation of release tags to release operators.
+3. In both environments, set `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_PROJECT_REF`, and `SUPABASE_URL` for Prod. Set `VERCEL_TOKEN` and `SUPABASE_MIGRATIONS_READ_TOKEN` in both. Use a Supabase Management API token with `database_migrations_read` for the migration plan. Put the CLI's `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` only in `production-migrations`.
+4. Generate a dedicated random `RSI_COACH_RELEASE_PROBE_TOKEN` of at least 32 characters. Set the same value as a server-side Production variable in Vercel and as a secret in both GitHub environments. Set the rest of the application's runtime settings in Vercel.
+5. Keep production deployments and migrations behind the workflow. `vercel.json` disables automatic Vercel Git deployments. If Supabase Git integration is enabled, disable automatic production migrations there.
 
 The Vercel function entry point is `api/[...path].py`. Local Dev and Vercel share the same API handler. Vercel's build copies the browser assets from `frontend/` into its static output, with the app page at `/`. Supabase migrations define the PostgreSQL schema in both environments. `make run-dev` supplies the local `DATABASE_URL`; set it explicitly when launching Python outside Make.
 
@@ -59,7 +79,7 @@ Prod starts as a private workspace with Google and GitHub sign-in. To onboard th
 1. In hosted Supabase Auth, turn off public signups and anonymous sign-ins. Disable the Email provider and keep Google and GitHub as the only enabled sign-in providers. Turn off the [Supabase Data API](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api) for this project so all app data requests pass through the Python API. The app connects to PostgreSQL directly.
 2. Reuse the existing owner user if present. Otherwise, as project admin, [create the owner](https://supabase.com/docs/reference/javascript/auth-admin-createuser) with the email you have verified on both providers. Confirm the email for the pre-created user. Copy that user's UUID from Supabase Auth.
 3. Register both OAuth apps with the hosted Supabase callback URL shown in their provider settings (`https://<project-ref>.supabase.co/auth/v1/callback` by default). Store the client IDs and secrets in hosted Supabase Auth. Set the Vercel site URL and allow its app origin in Supabase Auth's redirect settings.
-4. Configure Vercel's Production environment with `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and the owner's UUID as `RSI_COACH_OWNER_USER_ID`. Use the Supabase transaction pooler for the production database connection. For authenticated hosted previews, supply separate non-production credentials and an approved preview owner.
+4. Configure Vercel's Production environment with `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and the owner's UUID as `RSI_COACH_OWNER_USER_ID`. Use the Supabase transaction pooler for the production database connection.
 5. Sign in once with each provider and confirm both sessions show the same workspace and the same user UUID. [Supabase automatically links identities that share a verified email](https://supabase.com/docs/guides/auth/identities). Providers with different emails need an explicit linking flow.
 
 The API defaults to owner-only access and fails closed when the owner UUID is missing or invalid, even when Vercel system variables are disabled. `make run-dev` explicitly sets `RSI_COACH_ENV=development` for local password sign-in. The API verifies each bearer token through Supabase Auth and requires the approved UUID in hosted environments. PostgreSQL runs application queries under the `authenticated` role with the verified user ID. Row-level policies enforce ownership on study materials, opportunities, details, and conversations, including parent ownership for recruiting children. The app uses a publishable key for sign-in and keeps database credentials server-side. Broader enrollment can be introduced separately from the row ownership model.
@@ -138,10 +158,11 @@ make venv                  # create .venv
 make resolve-requirements  # install requirements.txt into .venv
 make tests                 # run unit tests
 make test-rls              # start local Supabase and test owner-scoped policies
+make run                   # alias for make run-dev
 make run-dev               # start local Supabase + the app
 make stop-dev              # stop local Supabase services
 make reset-dev-db          # destructive: reset local PostgreSQL data
-make release               # run unit/RLS checks, migrate Supabase, and deploy Vercel
+make release               # check locally and push the matching release tag to GitHub
 make clean                 # remove .venv and Python caches (keeps the database)
 ```
 
@@ -151,7 +172,7 @@ When adding dependencies, declare runtime dependencies in `pyproject.toml` and k
 
 ### Vercel tools for Codex
 
-The Supabase CLI and `@supabase/supabase-js` are pinned in `package.json`/`package-lock.json`. Vercel CLI is installed on the development machine, and Vercel Python Functions serve the app through `api/[...path].py`. Production project linking and environment variables must be configured before `make release`. The release target runs unit and RLS tests before applying migrations and deploying.
+The Supabase CLI and `@supabase/supabase-js` are pinned in `package.json` and `package-lock.json`. The release workflow pins the Vercel CLI. Local development uses Python 3.12 and Node.js 24 in CI. Keep the generated `.venv/` out of Git.
 
 ## Roadmap
 

@@ -2,6 +2,9 @@
 
 ## Completed
 
+- Added target verification, an approval tied to the pending migration plan, and a read-only database readiness gate before Vercel promotion. Documented app rollback and separate database recovery decisions.
+
+- Added Make launcher alias, push/PR CI, and a version-tag release workflow that tests with local Supabase, then builds and promotes a single Vercel Prod deployment. Updated the setup and promotion runbook in the README.
 - Fixed the owner-auth default, out-of-order list responses, and accidental recruiting note deletion. Study and Recruiting `PUT` requests now preserve timestamps on retries without intervening changes.
 - Implemented Study Library and Recruiting UI/API.
 - Added local Supabase Dev and hosted Supabase/Vercel Prod setup with versioned PostgreSQL migrations.

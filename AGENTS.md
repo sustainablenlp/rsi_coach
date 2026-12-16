@@ -5,4 +5,4 @@
 - Put browser code in `frontend/`. Local HTTP routes and Vercel must expose the same asset paths. Keep the browser code framework-free and the API same-origin.
 - Default to owner-only auth. Enable password sign-in and open test enrollment only in explicit local Dev. Keep updates retry-safe and preserve fields that the UI could not load. For example, omit unavailable recruiting areas from a payload and send a blank string only to clear a specific area.
 - Make schema changes through `supabase/migrations/`. Dev runs local Supabase. Prod runs on Vercel and hosted Supabase. Keep credentials and local data out of Git.
-- Record architecture and setup changes in `README.md`, session state in `status.md` and `claude_cur_progress.md`, and reusable Makefile and module conventions in `Codex/skills/cookiecutter/SKILL.md`.
+- Record architecture and setup changes in `README.md` and session state in `status.md` and `claude_cur_progress.md`. Follow the installed `cookiecutter` skill for reusable Makefile, CI, release, and module conventions.

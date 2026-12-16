@@ -1,0 +1,23 @@
+.study-browser{display:grid;grid-template-columns:190px minmax(0,1fr);gap:27px;align-items:start}
+.study-sidebar{border-right:1px solid var(--line);padding:16px 15px 14px 0;min-height:230px}
+.sidebar-heading{font:8px var(--mono);letter-spacing:.12em;color:#8e9185;margin:0 0 13px}
+.category-tree{display:flex;flex-direction:column;gap:4px}
+.category-group{min-width:0}
+.category-row{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center}
+.category-select,.subcategory-select{min-width:0;text-align:left;border:0;background:transparent;color:#73766c;font-size:10px;padding:8px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.category-select:hover,.subcategory-select:hover{color:var(--green-dark);background:#eeefe8}
+.category-select.active,.subcategory-select.active{color:var(--green-dark);font-weight:600;background:#e9ede4}
+.category-select span{float:right;font:8px var(--mono);color:#a1a398;margin-left:5px}
+.tree-toggle{height:27px;width:24px;border:0;background:transparent;color:#94978c;font-size:13px}
+.tree-toggle:hover{color:var(--green)}
+.subcategory-list{padding:2px 0 4px 12px}
+.subcategory-select{width:100%;font-size:9px;padding:7px}
+.study-results{min-width:0}
+.active-filters{display:flex;align-items:center;gap:7px;min-height:0}
+.active-filters:not(:empty){padding:0 0 9px}
+.filter-chip{border:1px solid #dfe5d9;background:#f4f7f1;color:#64745d;padding:4px 7px;font-size:8px}
+.clear-filters{border:0;background:none;color:#8f9187;font-size:9px;padding:4px}
+.clear-filters:hover{color:var(--green-dark)}
+.study-results .material-list{border-top:1px solid var(--line)}
+@media(max-width:720px){.study-browser{grid-template-columns:1fr;gap:0}.study-sidebar{border-right:0;border-bottom:1px solid var(--line);min-height:0;padding:12px 0}.category-tree{max-height:190px;overflow-y:auto}.sidebar-heading{margin-bottom:8px}.study-results .material-list{border-top:0}}
+@media(max-width:520px){.study-sidebar{padding:10px 0}.category-tree{max-height:155px}.category-select{font-size:9px}}

@@ -1,1 +1,164 @@
-# rsi_coach
+# RSI Coach
+
+RSI Coach is a local-first workspace for turning interview preparation into an organized, reusable knowledge base. It brings two sides of the job search together: the material you are studying and the opportunities you are evaluating.
+
+## The pitch
+
+Interview prep is spread across saved links, scattered notes, and conversations that are hard to compare later. RSI Coach gives you one private workspace to capture what you are learning, track which topics need more review, and keep a structured record of each recruiting process. Search and sorting help turn those raw notes into the next useful action: revisit a low-confidence topic, follow up with a recruiter, or compare what matters across opportunities.
+
+The product is intentionally personal and evidence-aware. Study confidence describes your own understanding. Recruiting area entries and conversation notes record what you have heard or observed; they are not presented as verified company facts.
+
+## Product and workflow
+
+The app has two primary sections:
+
+### Study Library
+
+- Save a title and link, then organize it with an open-text category and sub-category.
+- Add personal study notes and rate confidence as `Low`, `Medium`, or `High`.
+- Browse from an expandable category/sub-category tree beside the materials list; category selections combine with title/note search and confidence filters to narrow results. Sort low-confidence material first for review.
+- Edit a saved material as your understanding changes.
+
+### Recruiting
+
+- Create one opportunity for each company and role, with a job link, status, and general notes.
+- Add free-text notes for each job-search area: location, remote/hybrid and in-office policy, H-1B sponsorship, Green Card/EB-2 sponsorship, compensation, WLB, culture, benefits, layoffs/stability, red flags, interview process, role scope, team, and other details.
+- Append a dated conversation entry after each recruiter or interviewer interaction. Contact, contact role, and notes are recorded separately so a later call does not replace earlier context.
+- Search across opportunity, area, and conversation notes; filter by status or populated area; sort by recent activity, company, or a selected area's value.
+- Expand an opportunity to review its area details and conversation history.
+
+### A typical session
+
+1. Add resources to the Study Library while researching or practicing.
+2. Set confidence honestly and use the low-confidence sort to pick the next review item.
+3. Add an opportunity when a role enters consideration.
+4. Fill in job-specific area notes as you learn about the role and company.
+5. Log each recruiter/interviewer conversation on its own date, then search or compare notes when deciding what to ask or do next.
+
+## Environments and release
+
+The project has two tiers. Both use PostgreSQL and the same Supabase migration history; the local tier runs on the developer's machine and the production tier uses hosted services.
+
+| Tier | App | Database and identity | Purpose |
+| --- | --- | --- | --- |
+| Dev | Python HTTP server at `http://127.0.0.1:8000` | Local Supabase stack: PostgreSQL and Auth, persisted in local Docker volumes | Daily development, integration checks, and system/e2e testing against production-like services. |
+| Prod | Vercel Python Function | Hosted Supabase PostgreSQL and Auth | Shared hosted app and persistent production data. |
+
+`make run-dev` starts the local Supabase stack, applies pending committed migrations without discarding existing records, writes only the app's local URL, publishable key, and database URL to ignored `.env.local`, and runs the local app. Supabase's secret and service-role keys are not copied into the app environment. Docker (or another Docker-compatible runtime) must be running. `make stop-dev` stops the services; Docker volumes persist. `make reset-dev-db` is an explicit destructive reset that recreates the local schema and seed state. Local Supabase credentials and test users are separate from production.
+
+`make release` is the Dev-to-Prod path. It first runs the unit suite and starts local Supabase to apply migrations and run the RLS policy suite. Then it links the production Supabase project, applies reviewed migrations with `supabase db push`, links the Vercel project, and deploys the production build. Before release, log into Vercel and provide `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to Make. Configure the production Vercel environment variables and Auth redirect domain before deploying. Never use local seed data or development secrets in Prod. Keep schema changes in `supabase/migrations/`. Once Prod holds real records, take a recoverable backup before applying production schema changes. Use a separate Vercel preview when a hosted behavior or UI change needs review.
+
+The Vercel function entry point is `api/[...path].py`. Local Dev and Vercel share the same API handler. Vercel's build copies the browser assets from `frontend/` into its static output, with the app page at `/`. Supabase migrations define the PostgreSQL schema in both environments. `make run-dev` supplies the local `DATABASE_URL`; set it explicitly when launching Python outside Make.
+
+### Authentication and authorization
+
+Dev supports email/password so developers can create separate test accounts and check data isolation. Confirmation emails are captured by local Mailpit. To try social sign-in locally, copy `.env.oauth.local.example` to ignored `.env.oauth.local`, configure the providers in local Supabase, and list them in `SUPABASE_OAUTH_PROVIDERS`. Use the local callback URL shown by Supabase Auth and allow the app origin in its redirect settings.
+
+Prod starts as a private workspace with Google and GitHub sign-in. To onboard the owner before the first release:
+
+1. In hosted Supabase Auth, turn off public signups and anonymous sign-ins. Disable the Email provider and keep Google and GitHub as the only enabled sign-in providers. Turn off the [Supabase Data API](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api) for this project so all app data requests pass through the Python API. The app connects to PostgreSQL directly.
+2. Reuse the existing owner user if present. Otherwise, as project admin, [create the owner](https://supabase.com/docs/reference/javascript/auth-admin-createuser) with the email you have verified on both providers. Confirm the email for the pre-created user. Copy that user's UUID from Supabase Auth.
+3. Register both OAuth apps with the hosted Supabase callback URL shown in their provider settings (`https://<project-ref>.supabase.co/auth/v1/callback` by default). Store the client IDs and secrets in hosted Supabase Auth. Set the Vercel site URL and allow its app origin in Supabase Auth's redirect settings.
+4. Configure Vercel's Production environment with `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and the owner's UUID as `RSI_COACH_OWNER_USER_ID`. Use the Supabase transaction pooler for the production database connection. For authenticated hosted previews, supply separate non-production credentials and an approved preview owner.
+5. Sign in once with each provider and confirm both sessions show the same workspace and the same user UUID. [Supabase automatically links identities that share a verified email](https://supabase.com/docs/guides/auth/identities). Providers with different emails need an explicit linking flow.
+
+The API defaults to owner-only access and fails closed when the owner UUID is missing or invalid, even when Vercel system variables are disabled. `make run-dev` explicitly sets `RSI_COACH_ENV=development` for local password sign-in. The API verifies each bearer token through Supabase Auth and requires the approved UUID in hosted environments. PostgreSQL runs application queries under the `authenticated` role with the verified user ID. Row-level policies enforce ownership on study materials, opportunities, details, and conversations, including parent ownership for recruiting children. The app uses a publishable key for sign-in and keeps database credentials server-side. Broader enrollment can be introduced separately from the row ownership model.
+
+The stylesheet imports Google Fonts; local system font fallbacks are used when those fonts cannot load.
+
+The interface takes visual cues from Dafolle's [Miakito AI Agent Dashboard](https://dribbble.com/shots/27870051-AI-Agent-Dashboard-and-Product-Design-Miakito): a cool near-white canvas, botanical green accents, rounded white panels, and compact status details. Those cues are adapted for study materials and recruiting notes rather than reproducing the reference layout.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser UI\nHTML + CSS + JavaScript]
+    Server[Python HTTP server\nJSON API + request handling]
+    Data[database package\nPostgreSQL connection]
+    DB[(Supabase PostgreSQL)]
+
+    Browser <-->|Same-origin HTTP / JSON| Server
+    Server --> Data
+    Data --> DB
+```
+
+### Systems and choices
+
+| System | Role | Why it fits this stage |
+| --- | --- | --- |
+| Python standard library + psycopg2 | Local HTTP server, request handling, and PostgreSQL connections | Shares one API and SQL schema across local and hosted PostgreSQL. |
+| Supabase PostgreSQL | Local and hosted relational database | PostgreSQL constraints, transactions, and indexes; local migrations reproduce the hosted schema. |
+| `database/` Python package | Connection configuration and schema initialization | Keeps persistence setup separate from request handling and gives tests/tools a direct database entry point. |
+| `app.py` + `api/[...path].py` | Local HTTP server and Vercel Python Function entry point | Reuses the same JSON routes in local Dev and the hosted Vercel Function. |
+| `frontend/` | Browser interface HTML, CSS, and JavaScript | Groups presentation assets away from API/domain handlers while keeping the app framework-free. |
+| `auth/` and `frontend/auth/` | Server authentication and browser sign-in | Separates identity and session handling from Study and Recruiting. |
+| Make + `pyproject.toml` + `requirements.txt` | Environment, metadata, dependency setup, test, and run commands | Gives contributors repeatable commands and a conventional place to add project metadata and pinned packages later. |
+
+The API and the schema are designed around each workflow. A study material is a single record. A recruiting opportunity is the parent record for area/value details and multiple dated conversation records. Area values are normalized into their own table so they can be searched and sorted without packing all recruiting data into an opaque JSON column. Foreign keys connect the child rows to their opportunity.
+
+### Data model
+
+| Table | Purpose | Important fields |
+| --- | --- | --- |
+| `study_materials` | One resource to study | Owner user ID, title, URL, category, sub-category, notes, confidence, created/updated timestamps |
+| `recruiting_opportunities` | One company/role opportunity | Owner user ID, company, role, job URL, status, general notes, timestamps |
+| `recruiting_details` | One free-text area value per opportunity | Owner user ID, opportunity ID, area name, value; unique by opportunity and area |
+| `recruiting_conversations` | One recruiter/interviewer interaction | Owner user ID, opportunity ID, date, contact, contact role, notes |
+
+The schema is tracked in [`supabase/migrations/`](supabase/migrations/). Both environments use the PostgreSQL connection code in [`database/postgres.py`](database/postgres.py).
+
+### Local API
+
+`GET /api/config` is the only public API endpoint; it returns the Supabase URL and publishable key required to initialize sign-in. Every other API route requires `Authorization: Bearer <access_token>`. The server validates the token and uses owner-scoped RLS.
+
+Study Library endpoints:
+
+- `GET /api/materials` — list materials; optional `q`, `category`, `subcategory`, `confidence`, and `sort` (`updated`, `confidence`, `title`). Filters combine, so a category or sub-category selection further narrows search results.
+- `GET /api/categories` and `GET /api/stats` — category/sub-category hierarchy with item counts and collection counts.
+- `POST /api/materials` and `PUT /api/materials/{id}` — create and update a material.
+
+Recruiting endpoints:
+
+- `GET /api/recruiting` — list opportunities; optional `q`, `status`, `area`, and `sort` (`updated`, `company`, `area`). Search includes opportunity fields, area names/values, and conversation notes.
+- `GET /api/recruiting/areas` — available recruiting area names.
+- `GET /api/recruiting/{id}` — opportunity with its details and conversation history.
+- `POST /api/recruiting` and `PUT /api/recruiting/{id}` — create and update an opportunity and its area notes. On update, supply only the area notes to change in `details`. Omitted areas are preserved, including when `details` is omitted or empty. An explicit blank string clears that area.
+- `POST /api/recruiting/{id}/conversations` — append a dated conversation.
+
+The HTTP entry point in `app.py` coordinates the Study and Recruiting modules, which own their validation, reads, and writes. Browser modules live in `frontend/`, server authentication in `auth/`, and PostgreSQL connection handling in `database/`.
+
+Study and Recruiting `PUT` requests are idempotent. Resending the same edit without an intervening change leaves the record, its area note IDs, and `updated_at` unchanged.
+
+## Developer setup
+
+Requires Python 3.9 or newer (Make defaults to `python3.12`), Node.js/npm, GNU Make (or compatible `make`), and Docker Desktop/OrbStack or another Docker-compatible runtime for `make run-dev`. `requirements.txt` is the pip-resolved dependency list; `pyproject.toml` holds project metadata and supported Python version.
+
+```sh
+make venv                  # create .venv
+make resolve-requirements  # install requirements.txt into .venv
+make tests                 # run unit tests
+make test-rls              # start local Supabase and test owner-scoped policies
+make run-dev               # start local Supabase + the app
+make stop-dev              # stop local Supabase services
+make reset-dev-db          # destructive: reset local PostgreSQL data
+make release               # run unit/RLS checks, migrate Supabase, and deploy Vercel
+make clean                 # remove .venv and Python caches (keeps the database)
+```
+
+Every Python target depends on environment creation and dependency resolution. `make run-dev` stays in the foreground; stop the app with Ctrl-C and stop Supabase with `make stop-dev`. Visit [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+When adding dependencies, declare runtime dependencies in `pyproject.toml` and keep the installable `requirements.txt` in sync with the versions resolved for this workflow. Keep Python compatibility metadata in sync as well. Put application modules under the project root or a package, and add tests under `tests/` for `make tests` discovery.
+
+### Vercel tools for Codex
+
+The Supabase CLI and `@supabase/supabase-js` are pinned in `package.json`/`package-lock.json`. Vercel CLI is installed on the development machine, and Vercel Python Functions serve the app through `api/[...path].py`. Production project linking and environment variables must be configured before `make release`. The release target runs unit and RLS tests before applying migrations and deploying.
+
+## Roadmap
+
+- Use the app during interview prep and refine categories, recruiting areas, and review workflows from real use.
+- Add export/backup and deletion or archive workflows before the local database grows into a long-term record.
+- Add company-level aggregation across opportunities, including filtering and comparisons by area and date.
+- **Planned: MCP-assisted Recruiting research.** A future UI may provide a text-input command line to a backend agent connected to the `mcp-job-insights` MCP server. The agent could answer company questions about sponsorship filings, compensation, remote policy, layoffs, culture, WLB, or red flags, then show sourced evidence and links beside personal notes. Keep this integration read-only initially and clearly distinguish external evidence from recruiter statements and the user's own notes. The MCP is not connected in the current app.
+- Add browser/system end-to-end tests for account creation, sign-in, sign-out, and per-user data isolation.
+
+See [`RECRUITING_PLAN.md`](RECRUITING_PLAN.md) for more detail on the MCP query flow and its data separation principles.

@@ -15,3 +15,6 @@ packages = ["auth", "database", "recruiting", "study"]
 
 [tool.unittest]
 start-directory = "tests"
+
+[tools.vercel]
+entrypoint = "app"

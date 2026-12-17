@@ -2,6 +2,7 @@
 
 ## Completed
 
+- Fixed the four branch review findings covering cross-tab account races, duplicate form submissions, stale opportunity fields, and production database readiness.
 - Added target verification, an approval tied to the pending migration plan, and a read-only database readiness gate before Vercel promotion. Documented app rollback and separate database recovery decisions.
 
 - Added Make launcher alias, push/PR CI, and a version-tag release workflow that tests with local Supabase, then builds and promotes a single Vercel Prod deployment. Updated the setup and promotion runbook in the README.

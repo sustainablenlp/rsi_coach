@@ -100,11 +100,11 @@ export function createAuthController({ onSessionChange, onMessage }) {
     if (error) throw error;
   }
 
-  async function accessToken() {
+  async function sessionCredentials() {
     if (!client) throw new Error("Sign in to continue");
     const { data: { session } } = await client.auth.getSession();
     if (!session) throw new Error("Your session has expired. Sign in again.");
-    return session.access_token;
+    return { token: session.access_token, userId: session.user?.id };
   }
 
   function bind() {
@@ -134,5 +134,5 @@ export function createAuthController({ onSessionChange, onMessage }) {
     });
   }
 
-  return { accessToken, bind, initialize };
+  return { sessionCredentials, bind, initialize };
 }

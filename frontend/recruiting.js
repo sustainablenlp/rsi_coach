@@ -1,4 +1,6 @@
-import { escapeHtml, formatDate } from "./presentation.js";
+import { bindFormSave, escapeHtml, formatDate } from "./presentation.js";
+
+const OPPORTUNITY_FIELDS = ["company", "role", "job_url", "status", "notes"];
 
 export function createRecruitingView({ request, loadStats }) {
   const state = { opportunities: [], areas: null };
@@ -8,6 +10,8 @@ export function createRecruitingView({ request, loadStats }) {
   const opportunityAreaFields = document.querySelector("#opportunity-area-fields");
   const opportunityAreaStatus = document.querySelector("#opportunity-area-status");
   const conversationDialog = document.querySelector("#conversation-dialog");
+  const conversationForm = document.querySelector("#conversation-form");
+  let initialCoreFields = null;
   let initialAreaDetails = null;
   let opportunitiesRequestVersion = 0;
   let recruitingSearchTimer;
@@ -76,7 +80,12 @@ export function createRecruitingView({ request, loadStats }) {
     recruitingList.querySelectorAll("[data-log-conversation]").forEach((button) => button.addEventListener("click", () => openConversationDialog(Number(button.dataset.logConversation))));
   }
 
+  function readOpportunityFields() {
+    return Object.fromEntries(OPPORTUNITY_FIELDS.map((field) => [field, opportunityForm.elements[field].value.trim()]));
+  }
+
   function openOpportunityDialog(opportunityId = null) {
+    if (opportunitySavePending()) return;
     const opportunity = state.opportunities.find((item) => item.id === opportunityId);
     if (opportunityId !== null && !opportunity) return;
     opportunityForm.reset();
@@ -95,29 +104,25 @@ export function createRecruitingView({ request, loadStats }) {
     }
     opportunityAreaFields.innerHTML = (state.areas ?? []).map((area, index) => `<label class="field area-field">${escapeHtml(area)}<textarea name="area-${index}" data-area="${escapeHtml(area)}" rows="2" placeholder="Add details, context, or open questions…"></textarea></label>`).join("");
     for (const textarea of opportunityAreaFields.querySelectorAll("textarea")) {
-      textarea.value = initialAreaDetails[textarea.dataset.area] ?? "";
+      const area = textarea.dataset.area;
+      textarea.value = initialAreaDetails[area] ?? "";
+      initialAreaDetails[area] = textarea.value.trim();
     }
     if (opportunity) {
       document.querySelector("#opportunity-id").value = opportunity.id;
-      document.querySelector("#opportunity-company").value = opportunity.company;
-      document.querySelector("#opportunity-role").value = opportunity.role;
-      document.querySelector("#opportunity-job-url").value = opportunity.job_url;
-      document.querySelector("#opportunity-status").value = opportunity.status;
-      document.querySelector("#opportunity-notes").value = opportunity.notes;
+      for (const field of OPPORTUNITY_FIELDS) opportunityForm.elements[field].value = opportunity[field] ?? "";
     }
+    // Snapshot what the form displays so a concurrent edit to an untouched field survives.
+    initialCoreFields = opportunity ? readOpportunityFields() : null;
     opportunityDialog.showModal();
     document.querySelector("#opportunity-company").focus();
   }
 
-  opportunityForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const payload = {
-      company: document.querySelector("#opportunity-company").value,
-      role: document.querySelector("#opportunity-role").value,
-      job_url: document.querySelector("#opportunity-job-url").value,
-      status: document.querySelector("#opportunity-status").value,
-      notes: document.querySelector("#opportunity-notes").value,
-    };
+  const opportunitySavePending = bindFormSave(opportunityForm, async () => {
+    const fields = readOpportunityFields();
+    const payload = initialCoreFields === null ? fields : Object.fromEntries(
+      Object.entries(fields).filter(([field, value]) => value !== initialCoreFields[field]),
+    );
     if (initialAreaDetails !== null) {
       const details = {};
       for (const textarea of opportunityAreaFields.querySelectorAll("textarea")) {
@@ -146,9 +151,10 @@ export function createRecruitingView({ request, loadStats }) {
   }
 
   function openConversationDialog(opportunityId) {
+    if (conversationSavePending()) return;
     const opportunity = state.opportunities.find((item) => item.id === opportunityId);
     if (!opportunity) return;
-    document.querySelector("#conversation-form").reset();
+    conversationForm.reset();
     document.querySelector("#conversation-form-error").textContent = "";
     document.querySelector("#conversation-opportunity-id").value = opportunity.id;
     document.querySelector("#conversation-company-title").textContent = `${opportunity.company} · ${opportunity.role}`;
@@ -157,10 +163,9 @@ export function createRecruitingView({ request, loadStats }) {
     document.querySelector("#conversation-notes").focus();
   }
 
-  document.querySelector("#conversation-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const conversationSavePending = bindFormSave(conversationForm, async () => {
     const id = document.querySelector("#conversation-opportunity-id").value;
-    const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const payload = Object.fromEntries(new FormData(conversationForm).entries());
     delete payload.opportunity_id;
     try {
       await request(`/api/recruiting/${id}/conversations`, { method: "POST", body: JSON.stringify(payload) });
@@ -187,6 +192,7 @@ export function createRecruitingView({ request, loadStats }) {
     window.clearTimeout(recruitingSearchTimer);
     state.opportunities = [];
     state.areas = null;
+    initialCoreFields = null;
     initialAreaDetails = null;
     opportunityAreaFields.replaceChildren();
     recruitingList.replaceChildren();
@@ -196,7 +202,7 @@ export function createRecruitingView({ request, loadStats }) {
     document.querySelector("#recruiting-status-filter").value = "";
     document.querySelector("#recruiting-area-filter").value = "";
     opportunityForm.reset();
-    document.querySelector("#conversation-form").reset();
+    conversationForm.reset();
   }
 
   return {

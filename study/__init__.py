@@ -1,8 +1,11 @@
 """Study library validation and PostgreSQL operations."""
 
+from contextlib import nullcontext
+
 from database import current_user_id, database_cursor
 
 MATERIAL_FIELDS = ("title", "url", "category", "subcategory", "notes", "confidence")
+MATERIAL_COLUMNS = ", ".join(("id", *MATERIAL_FIELDS, "user_id", "created_at", "updated_at"))
 CONFIDENCE_LEVELS = ("Low", "Medium", "High")
 
 
@@ -49,7 +52,7 @@ def update_material(material_id: int, value: dict):
         return dict(row) if row is not None else None
 
 
-def list_materials(query: dict[str, list[str]]) -> list[dict]:
+def list_materials(query: dict[str, list[str]], *, cursor=None, limit=None) -> list[dict]:
     filters = []
     parameters = []
     for field in ("category", "subcategory", "confidence"):
@@ -67,14 +70,20 @@ def list_materials(query: dict[str, list[str]]) -> list[dict]:
         "title": "lower(title) ASC",
     }.get(ordering, "updated_at DESC")
     where_sql = "WHERE " + " AND ".join(filters) if filters else ""
-    with database_cursor() as cursor:
-        cursor.execute(f"SELECT * FROM study_materials {where_sql} ORDER BY {order_sql}", parameters)
+    limit_sql = " LIMIT %s" if limit is not None else ""
+    if limit is not None:
+        parameters.append(limit)
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
+        cursor.execute(
+            f"SELECT {MATERIAL_COLUMNS} FROM study_materials {where_sql} ORDER BY {order_sql}{limit_sql}",
+            parameters,
+        )
         return [dict(row) for row in cursor.fetchall()]
 
 
-def list_categories() -> list[dict]:
+def list_categories(*, cursor=None) -> list[dict]:
     categories = {}
-    with database_cursor() as cursor:
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
         cursor.execute(
             """SELECT category, subcategory, COUNT(*) AS count
                FROM study_materials GROUP BY category, subcategory
@@ -90,7 +99,16 @@ def list_categories() -> list[dict]:
     return list(categories.values())
 
 
-def count_materials() -> int:
-    with database_cursor() as cursor:
+def count_materials(*, cursor=None) -> int:
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
         cursor.execute("SELECT COUNT(*) AS total FROM study_materials")
         return cursor.fetchone()["total"]
+
+
+def verify_read_queries(cursor) -> None:
+    """Exercise the app's read paths on an existing release transaction."""
+    list_materials(
+        {"q": ["release readiness"], "sort": ["confidence"]}, cursor=cursor, limit=1,
+    )
+    list_categories(cursor=cursor)
+    count_materials(cursor=cursor)

@@ -1,5 +1,9 @@
 """Recruiting pipeline validation and PostgreSQL operations."""
 
+from __future__ import annotations
+
+from contextlib import nullcontext
+
 from database import current_user_id, database_cursor
 
 RECRUITING_AREAS = [
@@ -21,19 +25,24 @@ RECRUITING_AREAS = [
     "Other",
 ]
 RECRUITING_STATUSES = ("Researching", "Interviewing", "Offer", "Closed")
+OPPORTUNITY_FIELDS = ("company", "role", "job_url", "status", "notes")
+CONVERSATION_FIELDS = ("conversation_date", "contact", "contact_role", "notes")
 
 
-def validate_opportunity(value: dict) -> dict:
+def validate_opportunity(value: dict, *, partial: bool = False) -> dict:
+    """Normalize a new opportunity or just the fields supplied by an edit."""
     opportunity = {
         field: str(value.get(field, "")).strip()
-        for field in ("company", "role", "job_url", "status", "notes")
+        for field in OPPORTUNITY_FIELDS
+        if not partial or field in value
     }
-    opportunity["status"] = opportunity["status"] or "Researching"
-    if not opportunity["company"] or not opportunity["role"]:
+    if "status" in opportunity:
+        opportunity["status"] = opportunity["status"] or RECRUITING_STATUSES[0]
+    if any(field in opportunity and not opportunity[field] for field in ("company", "role")):
         raise ValueError("Company and role are required")
-    if opportunity["status"] not in RECRUITING_STATUSES:
+    if "status" in opportunity and opportunity["status"] not in RECRUITING_STATUSES:
         raise ValueError("Status must be Researching, Interviewing, Offer, or Closed")
-    if opportunity["job_url"] and not opportunity["job_url"].startswith(("https://", "http://")):
+    if opportunity.get("job_url") and not opportunity["job_url"].startswith(("https://", "http://")):
         raise ValueError("Job link must start with http:// or https://")
     if "details" not in value:
         return opportunity
@@ -53,17 +62,13 @@ def validate_opportunity(value: dict) -> dict:
 def validate_conversation(value: dict) -> dict:
     conversation = {
         field: str(value.get(field, "")).strip()
-        for field in ("conversation_date", "contact", "contact_role", "notes")
+        for field in CONVERSATION_FIELDS
     }
     if not conversation["notes"]:
         raise ValueError("Conversation notes are required")
     if not conversation["conversation_date"]:
         raise ValueError("Conversation date is required")
     return conversation
-
-OPPORTUNITY_FIELDS = ("company", "role", "job_url", "status", "notes")
-CONVERSATION_FIELDS = ("conversation_date", "contact", "contact_role", "notes")
-
 
 def _save_details(cursor, opportunity_id: int, details: dict) -> None:
     for area, value in details.items():
@@ -89,8 +94,8 @@ def create_opportunity(value: dict) -> dict:
 
 
 def update_opportunity(opportunity_id: int, value: dict):
-    """Replace core fields and apply only the provided area edits."""
-    opportunity = validate_opportunity(value)
+    """Apply supplied fields under the row lock and skip writes on repeats."""
+    opportunity = validate_opportunity(value, partial=True)
     with database_cursor() as cursor:
         # Serialize edits to the parent and its area notes in one transaction.
         cursor.execute("SELECT * FROM recruiting_opportunities WHERE id = %s FOR UPDATE", (opportunity_id,))
@@ -101,7 +106,8 @@ def update_opportunity(opportunity_id: int, value: dict):
         detail_edits = opportunity.get("details", {})
         existing_details = _read_details(cursor, opportunity_id)
         changes = {area: text for area, text in detail_edits.items() if text != existing_details.get(area, "")}
-        if not changes and all(row[field] == opportunity[field] for field in OPPORTUNITY_FIELDS):
+        updated_fields = tuple(opportunity.get(field, row[field]) for field in OPPORTUNITY_FIELDS)
+        if not changes and updated_fields == tuple(row[field] for field in OPPORTUNITY_FIELDS):
             return _with_details(cursor, row, existing_details)
 
         for area, text in changes.items():
@@ -121,7 +127,7 @@ def update_opportunity(opportunity_id: int, value: dict):
             """UPDATE recruiting_opportunities SET company = %s, role = %s, job_url = %s,
                status = %s, notes = %s, updated_at = statement_timestamp() WHERE id = %s
                RETURNING *""",
-            tuple(opportunity[field] for field in OPPORTUNITY_FIELDS) + (opportunity_id,),
+            (*updated_fields, opportunity_id),
         )
         return _with_details(cursor, cursor.fetchone())
 
@@ -146,7 +152,12 @@ def create_conversation(opportunity_id: int, value: dict):
         return _with_details(cursor, row)
 
 
-def list_opportunities(query: dict[str, list[str]]) -> list[dict]:
+OPPORTUNITY_COLUMNS = ", ".join(f"o.{name}" for name in (
+    "id", *OPPORTUNITY_FIELDS, "user_id", "created_at", "updated_at",
+))
+
+
+def list_opportunities(query: dict[str, list[str]], *, cursor=None, limit=None) -> list[dict]:
     filters = []
     parameters = []
     search = query.get("q", [""])[0].strip()
@@ -173,19 +184,29 @@ def list_opportunities(query: dict[str, list[str]]) -> list[dict]:
     if ordering == "area":
         parameters.append(area if area in RECRUITING_AREAS else "Location")
     where_sql = "WHERE " + " AND ".join(filters) if filters else ""
-    with database_cursor() as cursor:
-        cursor.execute(f"SELECT o.* FROM recruiting_opportunities o {where_sql} ORDER BY {order_sql}", parameters)
+    limit_sql = " LIMIT %s" if limit is not None else ""
+    if limit is not None:
+        parameters.append(limit)
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
+        cursor.execute(
+            f"SELECT {OPPORTUNITY_COLUMNS} FROM recruiting_opportunities o "
+            f"{where_sql} ORDER BY {order_sql}{limit_sql}",
+            parameters,
+        )
         return [_with_details(cursor, row) for row in cursor.fetchall()]
 
 
-def get_opportunity(opportunity_id: int):
-    with database_cursor() as cursor:
-        cursor.execute("SELECT * FROM recruiting_opportunities WHERE id = %s", (opportunity_id,))
+def get_opportunity(opportunity_id: int | None, *, cursor=None):
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
+        cursor.execute(
+            f"SELECT {OPPORTUNITY_COLUMNS} FROM recruiting_opportunities o WHERE o.id = %s",
+            (opportunity_id,),
+        )
         row = cursor.fetchone()
         return _with_details(cursor, row) if row is not None else None
 
 
-def _read_details(cursor, opportunity_id: int) -> dict:
+def _read_details(cursor, opportunity_id: int | None) -> dict:
     cursor.execute(
         "SELECT area, value FROM recruiting_details WHERE opportunity_id = %s ORDER BY lower(area)",
         (opportunity_id,),
@@ -193,20 +214,39 @@ def _read_details(cursor, opportunity_id: int) -> dict:
     return {detail["area"]: detail["value"] for detail in cursor.fetchall()}
 
 
-def _with_details(cursor, row, details=None) -> dict:
-    opportunity = dict(row)
-    opportunity["details"] = _read_details(cursor, row["id"]) if details is None else details
+def _read_conversations(cursor, opportunity_id: int | None) -> list[dict]:
     cursor.execute(
         """SELECT id, conversation_date, contact, contact_role, notes, created_at
            FROM recruiting_conversations WHERE opportunity_id = %s
            ORDER BY conversation_date DESC, id DESC""",
-        (row["id"],),
+        (opportunity_id,),
     )
-    opportunity["conversations"] = [dict(conversation) for conversation in cursor.fetchall()]
+    return [dict(conversation) for conversation in cursor.fetchall()]
+
+
+def _with_details(cursor, row, details=None) -> dict:
+    opportunity = dict(row)
+    opportunity["details"] = _read_details(cursor, row["id"]) if details is None else details
+    opportunity["conversations"] = _read_conversations(cursor, row["id"])
     return opportunity
 
 
-def count_opportunities() -> int:
-    with database_cursor() as cursor:
+def count_opportunities(*, cursor=None) -> int:
+    with database_cursor() if cursor is None else nullcontext(cursor) as cursor:
         cursor.execute("SELECT COUNT(*) AS total FROM recruiting_opportunities")
         return cursor.fetchone()["total"]
+
+
+def verify_read_queries(cursor) -> None:
+    """Exercise the app's read paths on an existing release transaction."""
+    opportunities = list_opportunities(
+        {"q": ["release readiness"], "area": ["Location"], "sort": ["area"]},
+        cursor=cursor,
+        limit=1,
+    )
+    get_opportunity(opportunities[0]["id"] if opportunities else None, cursor=cursor)
+    if not opportunities:
+        # A new owner's workspace can be empty, but both child projections must still resolve.
+        _read_details(cursor, None)
+        _read_conversations(cursor, None)
+    count_opportunities(cursor=cursor)

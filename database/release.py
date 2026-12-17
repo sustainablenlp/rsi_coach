@@ -6,6 +6,8 @@ import re
 from psycopg2 import sql
 from psycopg2.extensions import parse_dsn
 
+import recruiting
+import study
 from database.postgres import authenticated_user, database_cursor, require_database_url
 
 
@@ -41,7 +43,7 @@ def database_matches_project(project_ref: str) -> bool:
 
 
 def verify_release_reads(owner_id: str, *, check_tables: bool) -> None:
-    """Verify connection identity, then optionally read the app tables under RLS."""
+    """Verify connection identity and optionally run the app's reads under owner RLS."""
     with authenticated_user(owner_id), database_cursor(read_only=True) as cursor:
         cursor.execute(
             "SELECT auth.uid()::text AS user_id, current_database() AS db_name, "
@@ -63,3 +65,5 @@ def verify_release_reads(owner_id: str, *, check_tables: bool) -> None:
             )
             if cursor.fetchone() is not None:
                 raise RuntimeError("Release database table exposes a row outside the owner scope")
+        study.verify_read_queries(cursor)
+        recruiting.verify_read_queries(cursor)

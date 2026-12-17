@@ -36,15 +36,22 @@ class UpdateTests(unittest.TestCase):
 
     def test_clearing_one_area_preserves_the_other(self):
         cursor = Mock()
+        current = {**OPPORTUNITY, "id": 1, "status": "Offer", "notes": "Changed in another tab"}
         cursor.fetchone.side_effect = [
-            {**OPPORTUNITY, "id": 1, "updated_at": "original"},
-            {**OPPORTUNITY, "id": 1, "updated_at": "changed"},
+            {**current, "updated_at": "original"},
+            {**current, "updated_at": "changed"},
+            {**current, "updated_at": "changed"},
         ]
         culture = {"area": "Culture", "value": "Collaborative"}
-        cursor.fetchall.side_effect = [[culture, {"area": "Location", "value": "NYC"}], [culture], []]
+        cursor.fetchall.side_effect = [[culture, {"area": "Location", "value": "NYC"}], [culture], [], [culture], []]
+        edit = {"details": {"Location": ""}}
         with patch.object(recruiting, "database_cursor", return_value=nullcontext(cursor)):
-            result = recruiting.update_opportunity(1, {**OPPORTUNITY, "details": {"Location": ""}})
+            result = recruiting.update_opportunity(1, edit)
+            retry = recruiting.update_opportunity(1, edit)
         self.assertEqual(result["details"], {"Culture": "Collaborative"})
         self.assertEqual(result["updated_at"], "changed")
+        self.assertEqual(retry, result)
+        updates = [call.args[1] for call in cursor.execute.call_args_list if call.args[0].startswith("UPDATE")]
+        self.assertEqual(updates, [("Acme", "Engineer", "", "Offer", "Changed in another tab", 1)])
         deletes = [call.args for call in cursor.execute.call_args_list if call.args[0].startswith("DELETE")]
         self.assertEqual(deletes, [("DELETE FROM recruiting_details WHERE opportunity_id = %s AND area = %s", (1, "Location"))])

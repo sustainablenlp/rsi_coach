@@ -16,12 +16,17 @@ const recruiting = createRecruitingView({ request, loadStats });
 
 async function request(path, options = {}) {
   const revision = sessionRevision;
+  const expectedUserId = activeUserId;
+  if (!expectedUserId) throw new DOMException("Session changed", "AbortError");
+  const { token, userId } = await authController.sessionCredentials();
+  if (revision !== sessionRevision || userId !== expectedUserId) {
+    throw new DOMException("Session changed", "AbortError");
+  }
   const headers = {
     "Content-Type": "application/json",
     ...options.headers,
-    Authorization: `Bearer ${await authController.accessToken()}`,
+    Authorization: `Bearer ${token}`,
   };
-  if (revision !== sessionRevision) throw new DOMException("Session changed", "AbortError");
 
   const response = await fetch(path, { ...options, headers });
   const payload = await response.json();

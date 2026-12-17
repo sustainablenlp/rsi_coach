@@ -1,4 +1,4 @@
-import { escapeHtml, formatDate } from "./presentation.js";
+import { bindFormSave, escapeHtml, formatDate } from "./presentation.js";
 
 export function createStudyView({ request, loadStats }) {
   const state = { category: "", subcategory: "", openCategories: new Set(), materials: [] };
@@ -90,6 +90,7 @@ export function createStudyView({ request, loadStats }) {
   }
 
   function openDialog(materialId = null) {
+    if (materialSavePending()) return;
     form.reset();
     formError.textContent = "";
     document.querySelector("#material-id").value = "";
@@ -106,8 +107,7 @@ export function createStudyView({ request, loadStats }) {
     document.querySelector("#title").focus();
   }
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const materialSavePending = bindFormSave(form, async () => {
     formError.textContent = "";
     const values = Object.fromEntries(new FormData(form).entries());
     delete values["confidence"];

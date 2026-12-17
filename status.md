@@ -2,6 +2,7 @@
 
 ## Current state
 
+- Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
 - The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.
 
 - Aligned Make and GitHub Actions with the installed `cookiecutter` skill. `make run` aliases local Dev. `make release` pushes the matching version tag after local checks. GitHub Actions verifies the release with local Supabase on the runner, then builds and stages once in Vercel Prod after approval. It applies hosted Supabase migrations before promoting that deployment.
@@ -24,6 +25,7 @@
 
 ## Verification
 
+- All 21 unit tests passed, including partial opportunity retries and missing columns in the readiness probe. Targeted browser-module checks confirmed account binding and duplicate submission handling. Docker was unavailable for a live local Supabase run.
 - `make VENV=.venv312 PYTHON=python3.12 tests` passed (13 tests), including hosted Auth without Vercel system variables and no-op or targeted area updates. JavaScript syntax and simulated out-of-order response checks passed locally.
 - SQL RLS and browser sign-in changes still need validation against a running local Supabase stack. Docker Desktop could not be opened in this session, and `docker info` reports no daemon socket.
 - No hosted production migration/deployment has been run.

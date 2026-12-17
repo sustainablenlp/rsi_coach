@@ -10,3 +10,19 @@ export function formatDate(value) {
   const date = new Date(timestamp + zone);
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
+
+export function bindFormSave(form, save) {
+  const button = form.querySelector('button[type="submit"]');
+  let pending = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    pending = button.disabled = true;
+    try {
+      await save();
+    } finally {
+      pending = button.disabled = false;
+    }
+  });
+  return () => pending;
+}

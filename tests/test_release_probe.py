@@ -4,7 +4,9 @@ import io
 import json
 import unittest
 from contextlib import nullcontext
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
+
+from psycopg2.errors import UndefinedColumn
 
 import app
 from auth import release, server
@@ -78,3 +80,45 @@ class ReleaseProbeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "outside the owner scope"):
                 release_db.verify_release_reads(OWNER, check_tables=True)
         connect.assert_called_once_with(read_only=True)
+
+    def test_read_probe_runs_application_queries_for_empty_workspace(self):
+        cursor = self.empty_workspace_cursor()
+        with patch.object(release_db, "database_cursor", return_value=nullcontext(cursor)) as connect:
+            release_db.verify_release_reads(OWNER, check_tables=True)
+        connect.assert_called_once_with(read_only=True)
+        queries = [call.args[0] for call in cursor.execute.call_args_list if isinstance(call.args[0], str)]
+        self.assertTrue(any("FROM study_materials" in query and "notes LIKE" in query for query in queries))
+        self.assertTrue(any("GROUP BY category, subcategory" in query for query in queries))
+        self.assertTrue(any("FROM recruiting_opportunities" in query and "c.notes LIKE" in query for query in queries))
+        self.assertTrue(any("SELECT area, value FROM recruiting_details" in query for query in queries))
+        self.assertTrue(any("SELECT id, conversation_date, contact, contact_role, notes" in query for query in queries))
+
+    def test_missing_application_read_column_fails_readiness(self):
+        cursor = self.empty_workspace_cursor()
+
+        def execute(query, *_parameters):
+            if isinstance(query, str) and "FROM recruiting_conversations WHERE" in query:
+                raise UndefinedColumn("notes")
+
+        cursor.execute.side_effect = execute
+        env = {"DATABASE_URL": POOLED_DSN, "RSI_COACH_OWNER_USER_ID": OWNER}
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch.multiple(server, AUTH_CONFIGURED=True, SUPABASE_URL=AUTH_URL),
+            patch.object(release_db, "database_cursor", return_value=nullcontext(cursor)),
+        ):
+            response = release.check_release_target({"project_ref": REF, "check_database": True})
+        self.assertEqual(response, ({"error": "Release database check failed"}, 503))
+
+    @staticmethod
+    def empty_workspace_cursor():
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [
+            {"user_id": OWNER, "db_name": "postgres", "db_role": "authenticated", "read_only": "on"},
+            *({"active": True}, None) * 4,
+            {"total": 0},
+            None,
+            {"total": 0},
+        ]
+        cursor.fetchall.return_value = []
+        return cursor

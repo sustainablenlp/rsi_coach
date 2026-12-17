@@ -2,6 +2,7 @@
 
 ## Completed
 
+- Updated `make release` to prepare an interactive local version commit. The maintainer reviews and merges the commit, then pushes the version tag after CI passes on `main`.
 - Fixed the four branch review findings covering cross-tab account races, duplicate form submissions, stale opportunity fields, and production database readiness.
 - Added target verification, an approval tied to the pending migration plan, and a read-only database readiness gate before Vercel promotion. Documented app rollback and separate database recovery decisions.
 
@@ -17,7 +18,7 @@
 - Split backend and browser logic by feature. Removed the SQLite adapter and legacy schema test. Added Vercel static output configuration. Ten unit tests passed.
 - Added server-side bearer-token validation and per-request PostgreSQL `authenticated` role/JWT claim scoping.
 - Added owner IDs, explicit grants, RLS policies for study materials, opportunities, recruiting details, and conversations.
-- Added pgTAP tests for cross-user reads, forged ownership, and owner reassignment; release runs unit and RLS checks first.
+- Added pgTAP tests for cross-user reads, forged ownership, and owner reassignment. The tag-triggered workflow runs unit and RLS checks before staging production.
 
 ## Decisions
 
@@ -30,7 +31,7 @@
 
 - Run SQL/RLS tests and manual Auth flow against local Supabase after Docker starts.
 - Add browser/system e2e tests for signup, login, logout, and row isolation.
-- Pre-enroll the owner, configure hosted Supabase Auth and Vercel as documented, then run the release target. Verify both providers resolve to the same owner UUID.
+- Pre-enroll the owner and configure hosted Supabase Auth and Vercel as documented. Prepare a release locally, then push its tag after merge and CI. Verify both providers resolve to the same owner UUID.
 
 ## Notes
 

@@ -50,7 +50,17 @@ The project has two tiers. Both use PostgreSQL and the same Supabase migration h
 
 Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests test-rls` for pushes and pull requests against an isolated local Supabase stack on the runner. These checks use no hosted credentials.
 
-For a release, update the version in `pyproject.toml`, merge to `main`, and create the matching local tag at the release commit. For example, version `0.1.0` requires `v0.1.0`. Run `make release` with Python 3.12. It runs the checks locally and pushes only that tag to `origin`.
+#### Prepare and publish a release
+
+1. On the release branch, run `make release` with Python 3.12. If `.venv` uses an older interpreter, run `make release VENV=.venv-release PYTHON=python3.12`. The command shows the current version, asks for a `patch`, `minor`, or `major` bump, then asks for a commit message. Press Enter at the message prompt to accept `chore(release): prepare v<version>`. The command updates `pyproject.toml`, creates a local commit containing only that file, and prints the proposed tag. Start with `pyproject.toml` free of local changes so it can be committed separately.
+2. Review the release commit, include it in the pull request, and merge to `main` after CI passes. Wait for CI to pass on the merged revision. Use the commit on `main` that contains the intended release, including the version bump. If the pull request was squash merged, use the squash commit on `main`.
+3. Create and push the printed version tag explicitly. For example, for a prepared release at version `0.1.1`, run the following with `RELEASE_COMMIT` set to that commit's SHA on `main`:
+
+   ```sh
+   git fetch origin main
+   git tag -a v0.1.1 "$RELEASE_COMMIT" -m 'Release v0.1.1'
+   git push origin refs/tags/v0.1.1
+   ```
 
 The [release workflow](.github/workflows/deploy-application.yml) verifies the tag and reruns the checks with local Supabase on the runner. Prod is the only hosted environment.
 
@@ -162,7 +172,7 @@ make run                   # alias for make run-dev
 make run-dev               # start local Supabase + the app
 make stop-dev              # stop local Supabase services
 make reset-dev-db          # destructive: reset local PostgreSQL data
-make release               # check locally and push the matching release tag to GitHub
+make release               # choose a version bump and commit release metadata locally
 make clean                 # remove .venv and Python caches (keeps the database)
 ```
 

@@ -48,11 +48,9 @@ migrate-remote: venv resolve-requirements
 	@: "$${SUPABASE_ACCESS_TOKEN:?Set SUPABASE_ACCESS_TOKEN first}" "$${SUPABASE_DB_PASSWORD:?Set SUPABASE_DB_PASSWORD first}" "$${SUPABASE_PROJECT_REF:?Set SUPABASE_PROJECT_REF first}"
 	@./scripts/supabase.sh db push --remote="$$SUPABASE_PROJECT_REF" --skip-vault --yes
 
-# Push the matching tag so GitHub runs the same gated release for every operator.
-release: tests test-rls
-	@tag="$$($(VENV_PYTHON) scripts/release-tag.py)" && \
-	  test "$$(git rev-parse --verify "refs/tags/$$tag^{commit}")" = "$$(git rev-parse HEAD)" && \
-	  git push origin "refs/tags/$$tag" || { echo 'Release requires a matching local tag at HEAD and permission to push it.' >&2; exit 1; }
+# Prepare a local release commit. Publishing starts when the reviewed tag is pushed.
+release: venv resolve-requirements
+	@"$(VENV_PYTHON)" scripts/prepare_release.py
 
 clean:
 	rm -rf $(VENV) __pycache__ tests/__pycache__

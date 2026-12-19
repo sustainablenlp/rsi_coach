@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rsi-coach-study-library"
-version = "0.1.6"
+version = "0.1.7"
 description = "Local-first interview preparation study library"
 requires-python = ">=3.12"
 dependencies = ["psycopg2-binary==2.9.10"]

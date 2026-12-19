@@ -3,6 +3,14 @@ name: Deploy application
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+      release_commit:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -13,14 +21,28 @@ concurrency:
 
 env:
   VERCEL_CLI_VERSION: '69.2.0'
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 jobs:
   verify:
+    # Both production jobs depend on this gate. PRs only run the local CI checks.
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.name == 'CI' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       inputs.release_tag != '' && inputs.release_commit != '')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -33,15 +55,23 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Check release version
+        id: release
+        env:
+          EXPECTED_COMMIT: ${{ inputs.release_commit || github.sha }}
         run: |
-          python scripts/release-tag.py "$GITHUB_REF_NAME"
+          python scripts/release-tag.py "$RELEASE_TAG"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "$EXPECTED_COMMIT^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
-      - name: Run unit and local database policy tests
-        run: make tests test-rls
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Run unit, RLS, and local deployment checks
+        run: make tests check-deployment
 
   stage-prod:
     name: Stage production and check migration plan
     needs: verify
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment:
@@ -53,6 +83,7 @@ jobs:
       pending: ${{ steps.plan.outputs.pending }}
       plan_id: ${{ steps.plan.outputs.plan_id }}
     env:
+      RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -60,6 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -68,11 +100,25 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Verify production approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          approved=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            --jq '[.[] | select(.state == "approved") | .environments[] | select(.name == "production")] | length')
+          if ! test "$approved" -gt 0; then
+            echo 'Production requires an approved GitHub environment review.' >&2
+            exit 1
+          fi
       - name: Install Vercel CLI
         run: |
           : "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID:?}" "${SUPABASE_PROJECT_REF:?}" "${EXPECTED_SUPABASE_URL:?}"
           npm install --global "vercel@$VERCEL_CLI_VERSION"
-      - name: Build the production artifact once
+      - name: Install uv
+        uses: astral-sh/setup-uv@6
+      - name: Verify uv installation
+        run: uv --version
+      - name: Load production project settings
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
@@ -80,10 +126,42 @@ jobs:
           vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
           # Build uses project settings only. Runtime variables come from Vercel.
           rm -f .vercel/.env.production.local
+      - name: Look up the existing release artifact
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            -f "name=vercel-$RELEASE_COMMIT" --method GET --jq '.total_count')
+          printf 'count=%s\n' "$count" >> "$GITHUB_OUTPUT"
+      - name: Reuse the same build on retry
+        if: steps.artifact.outputs.count != '0'
+        uses: actions/download-artifact@v5
+        with:
+          name: vercel-${{ needs.verify.outputs.commit }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: ${{ runner.temp }}
+      - name: Build the production artifact once
+        if: steps.artifact.outputs.count == '0'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
           vercel build --prod --token "$VERCEL_TOKEN"
           test -s .vercel/output/config.json
           test -s .vercel/output/static/index.html
           test -n "$(find .vercel/output/functions -name .vc-config.json -type f -print -quit)"
+          tar -C .vercel -czf "$RUNNER_TEMP/vercel-output.tar.gz" output
+      - name: Store the immutable Vercel build
+        if: steps.artifact.outputs.count == '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vercel-${{ needs.verify.outputs.commit }}
+          path: ${{ runner.temp }}/vercel-output.tar.gz
+          if-no-files-found: error
+      - name: Restore the release artifact
+        if: steps.artifact.outputs.count != '0'
+        run: tar -C .vercel -xzf "$RUNNER_TEMP/vercel-output.tar.gz"
       - name: Stage and check the production target
         id: deploy
         env:
@@ -115,7 +193,7 @@ jobs:
 
   migrate-and-promote:
     name: Approve backup, migrate, and promote
-    needs: stage-prod
+    needs: [verify, stage-prod]
     if: needs.stage-prod.outputs.pending == 'true'
     permissions:
       actions: read
@@ -126,6 +204,7 @@ jobs:
       name: production-migrations
       url: ${{ needs.stage-prod.outputs.url }}
     env:
+      RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -136,6 +215,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:

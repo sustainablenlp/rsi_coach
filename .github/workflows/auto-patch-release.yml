@@ -1,0 +1,53 @@
+name: Automatic patch release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      vars.AUTO_PATCH_RELEASE != 'false' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: prepare-automatic-patch-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare the tested release
+        id: release
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python scripts/auto_patch_release.py
+
+  deploy:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/deploy-application.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.tag }}
+      release_commit: ${{ needs.prepare.outputs.commit }}

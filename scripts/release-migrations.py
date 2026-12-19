@@ -52,7 +52,7 @@ def pending_migrations(project_ref):
 
 
 def plan_id(project_ref, pending):
-    identity = [os.environ[name] for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA")]
+    identity = [os.environ[name] for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "RELEASE_COMMIT")]
     return hashlib.sha256(json.dumps([project_ref, identity, pending]).encode()).hexdigest()[:20]
 
 

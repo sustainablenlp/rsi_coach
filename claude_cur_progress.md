@@ -2,9 +2,13 @@
 
 ## Completed
 
+- Restricted production release verification to release tags and successful push CI on `main` from this repository. PR checks remain local.
+- Fixed stale Study edits and added authenticated local API reads to the deployment smoke check.
+- Added `make check-deployment` and wired it into PR, push, and tag verification. It checks Vercel static build output, function routing, and local PostgreSQL connectivity.
+- Made automatic patch preparation the default and removed manual tagging steps from the README. Production staging requires a recorded environment approval.
 - Audited the production release instructions against the workflow and documented project setup, environment variables, migration approvals, and post-promotion sign-in verification.
 - Fixed the `make run-dev` status exporter to accept flat and nested Supabase CLI JSON, report missing settings, and preserve the previous local environment file when export fails.
-- Updated `make release` to prepare an interactive local version commit. The maintainer reviews and merges the commit, then pushes the version tag after CI passes on `main`.
+- Updated `make release` to prepare an interactive local version commit. It prepares minor and major bumps. The opt-in automatic release workflow prepares patches after successful main CI, honors merged manual versions, and calls the shared production workflow.
 - Fixed the four branch review findings covering cross-tab account races, duplicate form submissions, stale opportunity fields, and production database readiness.
 - Added target verification, an approval tied to the pending migration plan, and a read-only database readiness gate before Vercel promotion. Documented app rollback and separate database recovery decisions.
 
@@ -33,7 +37,7 @@
 
 - Run SQL/RLS tests and manual Auth flow against local Supabase after Docker starts.
 - Add browser/system e2e tests for signup, login, logout, and row isolation.
-- Pre-enroll the owner and configure hosted Supabase Auth and Vercel as documented. Prepare a release locally, then push its tag after merge and CI. Verify both providers resolve to the same owner UUID.
+- Pre-enroll the owner and configure hosted Supabase Auth and Vercel as documented. Configure the production approval gates and opt in to automatic patches when ready. Verify both providers resolve to the same owner UUID.
 
 ## Notes
 

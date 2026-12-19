@@ -89,6 +89,12 @@ export function createStudyView({ request, loadStats }) {
     });
   }
 
+  let initialMaterial = null;
+
+  function materialFormValues() {
+    return Object.fromEntries(new FormData(form).entries());
+  }
+
   function openDialog(materialId = null) {
     if (materialSavePending()) return;
     form.reset();
@@ -103,17 +109,19 @@ export function createStudyView({ request, loadStats }) {
       for (const field of ["title", "url", "category", "subcategory", "notes"]) document.querySelector(`#${field}`).value = material[field];
       form.querySelector(`[name="confidence"][value="${material.confidence}"]`).checked = true;
     }
+    initialMaterial = material ? materialFormValues() : null;
     dialog.showModal();
     document.querySelector("#title").focus();
   }
 
   const materialSavePending = bindFormSave(form, async () => {
     formError.textContent = "";
-    const values = Object.fromEntries(new FormData(form).entries());
-    delete values["confidence"];
-    const confidence = form.querySelector("[name='confidence']:checked").value;
-    const payload = { ...values, confidence };
+    const values = materialFormValues();
     const id = document.querySelector("#material-id").value;
+    if (id && !initialMaterial) return;
+    const payload = id
+      ? Object.fromEntries(Object.entries(values).filter(([field, value]) => value.trim() !== initialMaterial[field]?.trim()))
+      : values;
     try {
       await request(id ? `/api/materials/${id}` : "/api/materials", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
       dialog.close();
@@ -138,6 +146,7 @@ export function createStudyView({ request, loadStats }) {
   });
 
   function reset() {
+    initialMaterial = null;
     materialsRequestVersion += 1;
     window.clearTimeout(searchTimer);
     state.category = "";

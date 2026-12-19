@@ -50,23 +50,27 @@ If the status export reports missing connection settings, check that the local S
 
 ### CI and releases
 
-Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests test-rls` for pushes and pull requests against an isolated local Supabase stack on the runner. These checks use no hosted credentials.
+Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests check-deployment` on pushes and pull requests using an isolated local Supabase stack on the runner. To see the result before merging, look for **CI / Unit, RLS, and deployment checks** in the PR checks. You can run `make check-deployment` locally with Docker running.
 
-#### Prepare and publish a release
+The deployment check applies local migrations, runs the RLS suite, and builds the static assets using `vercel.json`. It verifies that the Vercel Python handler rejects unauthenticated requests, then creates a temporary local Supabase Auth account and checks that authenticated Study and Recruiting reads return empty lists for that account. It deletes the temporary account afterward. PRs and feature branch pushes only run these local checks and never deploy to production. The production workflow accepts release tags from `main` or the automatic release after successful push CI on `main`. Both paths still require production approval before Vercel staging.
 
-1. On the release branch, run `make release` with Python 3.12. If `.venv` uses an older interpreter, run `make release VENV=.venv-release PYTHON=python3.12`. The command shows the current version, asks for a `patch`, `minor`, or `major` bump, then asks for a commit message. Press Enter at the message prompt to accept `chore(release): prepare v<version>`. The command updates `pyproject.toml`, creates a local commit containing only that file, and prints the proposed tag. Start with `pyproject.toml` free of local changes so it can be committed separately.
+#### Automatic patch releases
+
+Automatic patch releases are on by default. The release workflow only prepares a release after successful CI for a push to `main` in this repository. If `main` has moved on, the successful CI run for the newer commit takes over. To pause automatic release preparation, set the repository Actions variable `AUTO_PATCH_RELEASE` to `false` under **Settings → Secrets and variables → Actions → Variables**.
+
+For an ordinary merge, the workflow bumps the patch version when the checked-in version is already tagged. If the merged revision contains a newer untagged version, the workflow publishes that version exactly. It uses the built-in `GITHUB_TOKEN` with `contents: write` for release preparation. Allow the release workflow's identity to fast-forward `main` and create `v*` tags under your branch and tag rules. Git pushes the branch and tag atomically when both need to change, and the workflow never force-pushes or replaces a tag.
+
+The automatic release calls the deployment workflow directly. If deployment fails, rerun the original release workflow from its **Actions** page to reuse the version, tag, and saved build artifact. If a newer release has already gone live, review that before approving an older run. If the migration plan or its approval is no longer valid, rerun all jobs in that release run.
+
+#### Prepare a minor or major release
+
+1. On the release branch, run `make release` with Python 3.12. If `.venv` uses an older interpreter, run `make release VENV=.venv-release PYTHON=python3.12`. The command shows the current version, asks for a `minor` or `major` bump, then asks for a commit message. Press Enter at the message prompt to accept `chore(release): prepare v<version>`. The command updates `pyproject.toml`, creates a local commit containing only that file, and prints the proposed tag. Start with `pyproject.toml` free of local changes so it can be committed separately.
 2. Review the release commit, include it in the pull request, and merge to `main` after CI passes. Wait for CI to pass on the merged revision. Use the commit on `main` that contains the intended release, including the version bump. If the pull request was squash merged, use the squash commit on `main`.
-3. Create and push the printed version tag explicitly. For example, for a prepared release at version `0.1.1`, run the following with `RELEASE_COMMIT` set to that commit's SHA on `main`:
-
-   ```sh
-   git fetch origin main
-   git tag -a v0.1.1 "$RELEASE_COMMIT" -m 'Release v0.1.1'
-   git push origin refs/tags/v0.1.1
-   ```
+3. After CI passes on `main`, the workflow creates the matching tag on the merged revision and starts the production release.
 
 The [release workflow](.github/workflows/deploy-application.yml) verifies the tag and reruns the checks with local Supabase on the runner. Prod is the only hosted environment.
 
-1. In GitHub **Actions → Deploy application**, open the tagged run and choose **Review deployments** to approve `production`. The job builds the tagged revision once and stages it in Vercel without assigning the live domain. The staged app checks its own production Auth origin and opens a read-only connection to the Supabase project targeted by the workflow. [GitHub deployment review](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+1. In GitHub **Actions**, open the **Automatic patch release** run and choose **Review deployments** to approve `production`. The job builds the tagged revision once and stages it in Vercel without assigning the live domain. The staged app checks its own production Auth origin and opens a read-only connection to the Supabase project targeted by the workflow. [GitHub deployment review](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
 2. Read the migration plan in the run summary. App-only releases continue after the regular approval. If any migrations are pending, confirm a recoverable backup or restore point for this Supabase project before approving `production-migrations`. Enter the exact summary prefix, followed by the backup or restore-point reference, as the approval comment (`backup: <plan ID> <reference>`). The workflow requires an approval comment matching the run attempt and pending migrations, then rechecks the staged project before applying SQL. The reviewer is responsible for confirming that the reference is recoverable.
 3. Before assigning traffic, the staged app must run the same Study and Recruiting read queries it serves in production, including the list, search, counts, categories, and recruiting details queries. These run in one read-only transaction under the production owner's row-level permissions. After promotion, open the live production domain and test Google and GitHub sign-in on the first release and whenever Auth configuration changes. The staged smoke check does not perform OAuth and does not require allowlisting the staged URL.
 
@@ -75,7 +79,7 @@ Keep routine migrations compatible with the previous app. Add schema first, swit
 #### One-time production setup
 
 1. Create or select the hosted Supabase **production** project. Record its project ref, standard project URL (`https://<project-ref>.supabase.co`), and publishable key from the project dashboard. Under **Connect**, copy the shared **Transaction pooler** connection string. Replace the password placeholder with the URL-encoded database password and keep the explicit `/postgres` suffix. Keep the plain database password separately for the migration job. Complete the owner and OAuth setup below. [Supabase connection setup](https://supabase.com/docs/guides/database/connecting-to-postgres)
-2. In GitHub, create `production` and `production-migrations` with required reviewers and restrict both to release tags matching `v*`. Confirm your GitHub plan supports required reviewers for the repository's visibility before adding credentials. Protect `main` and limit creation of release tags to release operators.
+2. In GitHub, create `production` and `production-migrations` with required reviewers. Allow `main` in both environments because the automatic workflow calls the deployment job in that branch context. Confirm your GitHub plan supports required reviewers for the repository's visibility before adding credentials. Protect `main` and limit creation of release tags to the release workflow and authorized operators.
 3. Create or select the Vercel project under the team that will own Prod. Use the repository root, where `vercel.json` defines the build and output directory. Record the project ID from **Settings → General** and the owning team ID from team settings. Alternatively, link the local checkout to the existing project and read `projectId` and `orgId` from `.vercel/project.json`. Pick the stable production domain and configure the Vercel **Production** environment variables listed below. [Vercel project settings](https://vercel.com/docs/project-configuration/project-settings), [Vercel project linking](https://vercel.com/docs/cli/link)
 4. Configure the GitHub environment variables and secrets from the table below. Keep automatic production deployments and migrations behind the workflow. `vercel.json` disables Vercel Git deployments. If Supabase Git integration is enabled, disable automatic production migrations there.
 
@@ -155,7 +159,7 @@ Study Library endpoints:
 
 - `GET /api/materials` — list materials; optional `q`, `category`, `subcategory`, `confidence`, and `sort` (`updated`, `confidence`, `title`). Filters combine, so a category or sub-category selection further narrows search results.
 - `GET /api/categories` and `GET /api/stats` — category/sub-category hierarchy with item counts and collection counts.
-- `POST /api/materials` and `PUT /api/materials/{id}` — create and update a material.
+- `POST /api/materials` and `PUT /api/materials/{id}` — create and update a material. An update changes only submitted fields, preserving newer values from another tab for omitted fields.
 
 Recruiting endpoints:
 
@@ -182,7 +186,7 @@ make run                   # alias for make run-dev
 make run-dev               # start local Supabase + the app
 make stop-dev              # stop local Supabase services
 make reset-dev-db          # destructive: reset local PostgreSQL data
-make release               # choose a version bump and commit release metadata locally
+make release               # choose a minor or major bump and commit it locally
 make clean                 # remove .venv and Python caches (keeps the database)
 ```
 

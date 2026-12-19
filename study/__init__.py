@@ -9,13 +9,18 @@ MATERIAL_COLUMNS = ", ".join(("id", *MATERIAL_FIELDS, "user_id", "created_at", "
 CONFIDENCE_LEVELS = ("Low", "Medium", "High")
 
 
-def validate_material(value: dict) -> dict:
-    material = {field: str(value.get(field, "")).strip() for field in MATERIAL_FIELDS}
-    if not material["title"] or not material["url"] or not material["category"]:
+def validate_material(value: dict, *, partial: bool = False) -> dict:
+    """Normalize the supplied fields, requiring a complete payload for creation."""
+    material = {
+        field: str(value.get(field, "")).strip()
+        for field in MATERIAL_FIELDS
+        if not partial or field in value
+    }
+    if any(field in material and not material[field] for field in ("title", "url", "category")):
         raise ValueError("Title, URL, and category are required")
-    if material["confidence"] not in CONFIDENCE_LEVELS:
+    if "confidence" in material and material["confidence"] not in CONFIDENCE_LEVELS:
         raise ValueError("Confidence must be High, Medium, or Low")
-    if not material["url"].startswith(("https://", "http://")):
+    if "url" in material and not material["url"].startswith(("https://", "http://")):
         raise ValueError("URL must start with http:// or https://")
     return material
 
@@ -33,13 +38,14 @@ def create_material(value: dict) -> dict:
 
 
 def update_material(material_id: int, value: dict):
-    """Replace a material's fields, keeping the timestamp on repeat requests."""
-    material = validate_material(value)
+    """Merge only supplied fields into the locked row and skip unchanged writes."""
+    changes = validate_material(value, partial=True)
     with database_cursor() as cursor:
         cursor.execute("SELECT * FROM study_materials WHERE id = %s FOR UPDATE", (material_id,))
         row = cursor.fetchone()
         if row is None:
             return None
+        material = {field: changes.get(field, row[field]) for field in MATERIAL_FIELDS}
         if all(row[field] == material[field] for field in MATERIAL_FIELDS):
             return dict(row)
         cursor.execute(

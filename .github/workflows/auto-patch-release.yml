@@ -48,6 +48,7 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/deploy-application.yml
+    secrets: inherit
     with:
       release_tag: ${{ needs.prepare.outputs.tag }}
       release_commit: ${{ needs.prepare.outputs.commit }}

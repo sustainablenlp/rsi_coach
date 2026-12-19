@@ -19,12 +19,23 @@ def release_probe_authorized(authorization: str) -> bool:
     """Accept only the dedicated token under hosted auth policy."""
     expected = os.environ.get(PROBE_TOKEN_ENV, "")
     scheme, _, supplied = authorization.partition(" ")
-    return (
-        server.production_auth()
-        and len(expected) >= MIN_PROBE_TOKEN_LENGTH
-        and scheme.lower() == "bearer"
-        and hmac.compare_digest(supplied.encode(), expected.encode())
-    )
+    production = server.production_auth()
+    token_configured = len(expected) >= MIN_PROBE_TOKEN_LENGTH
+    bearer_valid = scheme.lower() == "bearer"
+    token_matches = hmac.compare_digest(supplied.encode(), expected.encode())
+    authorized = production and token_configured and bearer_valid and token_matches
+    if not authorized:
+        logger.warning(
+            "Release probe rejected: production=%s token_present=%s "
+            "token_length_valid=%s header_present=%s bearer_valid=%s token_matches=%s",
+            production,
+            bool(expected),
+            token_configured,
+            bool(authorization),
+            bearer_valid,
+            token_matches,
+        )
+    return authorized
 
 
 def check_release_target(payload: dict) -> tuple[dict, int]:

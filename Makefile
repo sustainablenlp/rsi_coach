@@ -33,8 +33,11 @@ run: venv resolve-requirements run-dev
 
 run-dev: venv resolve-requirements supabase-start
 	./scripts/supabase.sh migration up --local
-	./scripts/supabase.sh status --output-format json | $(VENV_PYTHON) scripts/export-local-supabase-env.py > .env.local
-	@set -a; . ./.env.local; set +a; SUPABASE_OAUTH_PROVIDERS="$$($(VENV_PYTHON) scripts/read-oauth-provider-list.py .env.oauth.local)"; export SUPABASE_OAUTH_PROVIDERS; RSI_COACH_ENV=development $(VENV_PYTHON) app.py
+	@set -e; status_json=$$(./scripts/supabase.sh status --output-format json); \
+	  tmp=$$(mktemp .env.local.XXXXXX); trap 'rm -f "$$tmp"' 0; \
+	  printf '%s\n' "$$status_json" | "$(VENV_PYTHON)" scripts/export-local-supabase-env.py > "$$tmp"; \
+	  mv -f "$$tmp" .env.local
+	@set -e; set -a; . ./.env.local; set +a; SUPABASE_OAUTH_PROVIDERS="$$($(VENV_PYTHON) scripts/read-oauth-provider-list.py .env.oauth.local)"; export SUPABASE_OAUTH_PROVIDERS; RSI_COACH_ENV=development $(VENV_PYTHON) app.py
 
 stop-dev: venv resolve-requirements
 	./scripts/supabase.sh stop

@@ -2,6 +2,7 @@
 
 ## Current state
 
+- Fixed local startup for Supabase CLI status responses with a flat variable map. The Dev launcher reads the pinned CLI's JSON status output and replaces `.env.local` only after validating all required settings.
 - Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
 - The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.
 
@@ -25,6 +26,7 @@
 
 ## Verification
 
+- Confirmed that the pinned Supabase CLI returns flat settings on the running local stack. The fixed exporter produced the three required variables, and a read-only local PostgreSQL query succeeded with the exported configuration. All 24 unit tests passed.
 - Interactive release checks passed in temporary Git repositories for all three bumps, cancellation, a dirty manifest, dependency setup failure, and a rejected commit. Checks also confirmed that unrelated edits are preserved and the prepared version matches the tag validator.
 - All 21 unit tests passed, including partial opportunity retries and missing columns in the readiness probe. Targeted browser-module checks confirmed account binding and duplicate submission handling. Docker was unavailable for a live local Supabase run.
 - `make VENV=.venv312 PYTHON=python3.12 tests` passed (13 tests), including hosted Auth without Vercel system variables and no-op or targeted area updates. JavaScript syntax and simulated out-of-order response checks passed locally.

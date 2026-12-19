@@ -46,6 +46,8 @@ The project has two tiers. Both use PostgreSQL and the same Supabase migration h
 
 `make run-dev` starts the local Supabase stack, applies pending committed migrations without discarding existing records, writes only the app's local URL, publishable key, and database URL to ignored `.env.local`, and runs the local app. Supabase's secret and service-role keys are not copied into the app environment. Docker (or another Docker-compatible runtime) must be running. `make stop-dev` stops the services; Docker volumes persist. `make reset-dev-db` is an explicit destructive reset that recreates the local schema and seed state. Local Supabase credentials and test users are separate from production.
 
+If the status export reports missing connection settings, check that the local Supabase services are running and retry `make run-dev`. The launcher replaces `.env.local` only once it has all three settings.
+
 ### CI and releases
 
 Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests test-rls` for pushes and pull requests against an isolated local Supabase stack on the runner. These checks use no hosted credentials.

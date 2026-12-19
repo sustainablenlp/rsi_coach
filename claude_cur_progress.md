@@ -2,6 +2,8 @@
 
 ## Completed
 
+- Corrected the framework-free Vercel API route depths after inspecting the failed release artifact. Verified a local Vercel CLI 69.2.0 build produces all three route depths; all 30 unit tests passed. Added safe smoke HTTP status/error diagnostics and POST-entry logging without logging credentials or raw request targets.
+
 - Restricted production release verification to release tags and successful push CI on `main` from this repository. PR checks remain local.
 - Fixed stale Study edits and added authenticated local API reads to the deployment smoke check.
 - Added `make check-deployment` and wired it into PR, push, and tag verification. It checks Vercel static build output, function routing, and local PostgreSQL connectivity.

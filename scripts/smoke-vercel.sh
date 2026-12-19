@@ -10,24 +10,91 @@ case "${2:-}" in
 esac
 : "${VERCEL_TOKEN:?Set VERCEL_TOKEN}" "${EXPECTED_SUPABASE_URL:?Set EXPECTED_SUPABASE_URL}"
 : "${SUPABASE_PROJECT_REF:?Set SUPABASE_PROJECT_REF}" "${RSI_COACH_RELEASE_PROBE_TOKEN:?Set RSI_COACH_RELEASE_PROBE_TOKEN}"
-page=$(vercel curl / --deployment "$deployment" --token "$VERCEL_TOKEN" -- --fail --silent --show-error)
-printf '%s' "$page" |
-  node -e 'const page = require("node:fs").readFileSync(0, "utf8"); if (!page.includes("/frontend/app.js")) throw Error("App entry point is missing");'
-config=$(vercel curl /api/config --deployment "$deployment" --token "$VERCEL_TOKEN" -- --fail --silent --show-error)
-printf '%s' "$config" |
-  node -e '
-    const config = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-    if (config.supabase_url !== process.env.EXPECTED_SUPABASE_URL.replace(/\/+$/, "") ||
-        config.allow_password !== false || !config.supabase_publishable_key) {
-      throw Error("Deployment is missing its expected hosted Auth configuration");
-    }
-  '
+
+# Never print raw CLI output, headers, or response bodies: they may contain credentials.
+umask 077
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' 0
+trap 'exit 1' HUP INT TERM
+response="$scratch/response"
+
+request() {
+  method=$1
+  path=$2
+  shift 2
+  printf 'Smoke request: %s %s\n' "$method" "$path"
+  : > "$response"
+  exit_code=0
+  status=$(vercel curl "$path" --deployment "$deployment" --token "$VERCEL_TOKEN" -- \
+    --silent --max-time 30 --request "$method" --output "$response" \
+    --write-out '%{http_code}' "$@" 2>/dev/null) || exit_code=$?
+  case "$status" in
+    [1-5][0-9][0-9]) ;;
+    *) status=unavailable ;;
+  esac
+  printf 'Smoke response: %s %s HTTP %s (CLI exit %s)\n' "$method" "$path" "$status" "$exit_code"
+  if [ "$exit_code" -ne 0 ] || [ "$status" != 200 ]; then
+    # Report only fixed labels for known server errors, never arbitrary response text.
+    node - "$response" <<'NODE'
+const fs = require("node:fs");
+let reason = "unrecognized or non-JSON response (check Vercel routing/protection and runtime logs)";
+try {
+  const body = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+  const known = new Map([
+    ["Not found", "application not found or probe authorization rejected"],
+    ["Expected a JSON object", "invalid JSON request"],
+    ["Expected a project ref and a boolean check_database", "invalid release probe payload"],
+    ["Authentication is not configured", "hosted Auth configuration missing"],
+    ["Release target is not configured for the selected Supabase project", "release target configuration mismatch"],
+    ["Release database check failed", "release database check failed"],
+  ]);
+  reason = known.get(body?.error) ?? "unrecognized JSON response";
+} catch {}
+console.error("Smoke failure: " + reason);
+NODE
+    return 1
+  fi
+}
+
+request GET /
+node - "$response" <<'NODE'
+const page = require("node:fs").readFileSync(process.argv[2], "utf8");
+if (!page.includes("/frontend/app.js")) {
+  console.error("Smoke failure: app entry point is missing");
+  process.exit(1);
+}
+NODE
+
+request GET /api/config
+node - "$response" <<'NODE'
+let config;
+try {
+  config = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+} catch {
+  console.error("Smoke failure: expected JSON Auth configuration");
+  process.exit(1);
+}
+if (config?.supabase_url !== process.env.EXPECTED_SUPABASE_URL.replace(/\/+$/, "") ||
+    config?.allow_password !== false || !config?.supabase_publishable_key) {
+  console.error("Smoke failure: deployment is missing its expected hosted Auth configuration");
+  process.exit(1);
+}
+NODE
+
 body=$(node -e 'process.stdout.write(JSON.stringify({project_ref: process.env.SUPABASE_PROJECT_REF, check_database: process.argv[1] === "true"}))' "$check_database")
-result=$(vercel curl /api/release/check --deployment "$deployment" --token "$VERCEL_TOKEN" -- \
-  --fail --silent --show-error --max-time 30 --request POST \
+request POST /api/release/check \
   --header 'Content-Type: application/json' \
-  --header "Authorization: Bearer $RSI_COACH_RELEASE_PROBE_TOKEN" --data "$body")
-printf '%s' "$result" | node -e '
-  const response = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-  if (response.ok !== true) throw Error("Production database probe failed");
-'
+  --header "Authorization: Bearer $RSI_COACH_RELEASE_PROBE_TOKEN" --data "$body"
+node - "$response" <<'NODE'
+let result;
+try {
+  result = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+} catch {
+  console.error("Smoke failure: expected JSON release probe response");
+  process.exit(1);
+}
+if (result?.ok !== true) {
+  console.error("Smoke failure: production database probe did not succeed");
+  process.exit(1);
+}
+NODE

@@ -22,6 +22,17 @@ class UpdateTests(unittest.TestCase):
         cursor.execute.assert_called_once()
         self.assertIn("FOR UPDATE", cursor.execute.call_args.args[0])
 
+    def test_partial_material_update_preserves_newer_fields_on_retry(self):
+        cursor = Mock()
+        current = {**study.validate_material(MATERIAL), "id": 1, "notes": "Newer notes", "updated_at": "original"}
+        updated = {**current, "confidence": "High", "updated_at": "changed"}
+        cursor.fetchone.side_effect = [current, updated, updated]
+        with patch.object(study, "database_cursor", return_value=nullcontext(cursor)):
+            self.assertEqual(study.update_material(1, {"confidence": "High"}), updated)
+            self.assertEqual(study.update_material(1, {"confidence": "High"}), updated)
+        writes = [call.args[1] for call in cursor.execute.call_args_list if call.args[0].startswith("UPDATE")]
+        self.assertEqual(writes, [("Example", "https://example.test", "ML", "", "Newer notes", "High", 1)])
+
     def test_omitted_empty_or_unchanged_details_do_not_write(self):
         for edits in ({}, {"details": {}}, {"details": {"Location": " NYC "}}):
             with self.subTest(edits=edits):

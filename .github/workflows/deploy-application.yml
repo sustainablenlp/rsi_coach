@@ -25,6 +25,16 @@ env:
 
 jobs:
   verify:
+    # Both production jobs depend on this gate. PRs only run the local CI checks.
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.name == 'CI' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       inputs.release_tag != '' && inputs.release_commit != '')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -53,8 +63,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "$EXPECTED_COMMIT^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
           printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Run unit and local database policy tests
-        run: make tests test-rls
+      - name: Run unit, RLS, and local deployment checks
+        run: make tests check-deployment
 
   stage-prod:
     name: Stage production and check migration plan

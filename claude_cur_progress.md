@@ -2,6 +2,9 @@
 
 ## Completed
 
+- Restricted production release verification to release tags and successful push CI on `main` from this repository. PR checks remain local.
+- Fixed stale Study edits and added authenticated local API reads to the deployment smoke check.
+- Added `make check-deployment` and wired it into PR, push, and tag verification. It checks Vercel static build output, function routing, and local PostgreSQL connectivity.
 - Made automatic patch preparation the default and removed manual tagging steps from the README. Production staging requires a recorded environment approval.
 - Audited the production release instructions against the workflow and documented project setup, environment variables, migration approvals, and post-promotion sign-in verification.
 - Fixed the `make run-dev` status exporter to accept flat and nested Supabase CLI JSON, report missing settings, and preserve the previous local environment file when export fails.

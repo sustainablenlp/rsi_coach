@@ -2,6 +2,9 @@
 
 ## Current state
 
+- Added an explicit production event gate. PRs and feature branch pushes remain limited to local, secret-free CI checks.
+- Addressed the release review. Study edits preserve untouched fields from other tabs, and PR deployment checks authenticate a disposable local account and verify real Study and Recruiting reads.
+- CI now runs a local deployment smoke check on pull requests and pushes. Tagged releases rerun the same checks before contacting production.
 - Expanded the production release runbook with Vercel and Supabase project setup, a runtime and release credential map, and the manual OAuth check on the live domain.
 - Fixed local startup for Supabase CLI status responses with a flat variable map. The Dev launcher reads the pinned CLI's JSON status output and replaces `.env.local` only after validating all required settings.
 - Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
@@ -27,6 +30,8 @@
 
 ## Verification
 
+- All 25 unit tests passed after the review fixes. A loopback smoke with simulated Supabase confirmed authenticated dispatch, failure when an authenticated route is missing, and test account cleanup. Live Supabase remains unverified locally because Docker was stopped.
+- The PR deployment smoke passed its static build and actual loopback HTTP checks with synthetic local configuration. The live Supabase portion was blocked locally by the missing Docker daemon socket.
 - Automatic release checks passed against a temporary Git remote. They covered patch bumping, stale CI, honoring an explicit version, preserving existing tags, and retrying after main had advanced. Workflow YAML and shell syntax checks passed. Hosted GitHub and production deployment were not exercised.
 - Confirmed that the pinned Supabase CLI returns flat settings on the running local stack. The fixed exporter produced the three required variables, and a read-only local PostgreSQL query succeeded with the exported configuration. All 24 unit tests passed.
 - Interactive release checks passed in temporary Git repositories for all three bumps, cancellation, a dirty manifest, dependency setup failure, and a rejected commit. Checks also confirmed that unrelated edits are preserved and the prepared version matches the tag validator.

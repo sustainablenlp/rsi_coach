@@ -50,7 +50,9 @@ If the status export reports missing connection settings, check that the local S
 
 ### CI and releases
 
-Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests test-rls` for pushes and pull requests against an isolated local Supabase stack on the runner. These checks use no hosted credentials.
+Dev runs on your machine through `make run-dev` with local Supabase Auth and PostgreSQL. [CI](.github/workflows/ci.yml) runs `make tests check-deployment` on pushes and pull requests using an isolated local Supabase stack on the runner. To see the result before merging, look for **CI / Unit, RLS, and deployment checks** in the PR checks. You can run `make check-deployment` locally with Docker running.
+
+The deployment check applies local migrations, runs the RLS suite, and builds the static assets using `vercel.json`. It verifies that the Vercel Python handler rejects unauthenticated requests, then creates a temporary local Supabase Auth account and checks that authenticated Study and Recruiting reads return empty lists for that account. It deletes the temporary account afterward. PRs and feature branch pushes only run these local checks and never deploy to production. The production workflow accepts release tags from `main` or the automatic release after successful push CI on `main`. Both paths still require production approval before Vercel staging.
 
 #### Automatic patch releases
 
@@ -157,7 +159,7 @@ Study Library endpoints:
 
 - `GET /api/materials` — list materials; optional `q`, `category`, `subcategory`, `confidence`, and `sort` (`updated`, `confidence`, `title`). Filters combine, so a category or sub-category selection further narrows search results.
 - `GET /api/categories` and `GET /api/stats` — category/sub-category hierarchy with item counts and collection counts.
-- `POST /api/materials` and `PUT /api/materials/{id}` — create and update a material.
+- `POST /api/materials` and `PUT /api/materials/{id}` — create and update a material. An update changes only submitted fields, preserving newer values from another tab for omitted fields.
 
 Recruiting endpoints:
 

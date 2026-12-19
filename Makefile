@@ -3,7 +3,7 @@ VENV ?= .venv
 VENV_PYTHON ?= $(VENV)/bin/python
 VENV_PIP := $(VENV_PYTHON) -m pip
 
-.PHONY: all venv resolve-requirements tests test-rls supabase-start run run-dev stop-dev reset-dev-db migrate-remote release clean
+.PHONY: all venv resolve-requirements tests test-rls check-deployment supabase-start run run-dev stop-dev reset-dev-db migrate-remote release clean
 
 # The default target prepares the project and runs its test suite.
 all: tests
@@ -27,6 +27,10 @@ supabase-start: venv resolve-requirements
 test-rls: venv resolve-requirements supabase-start
 	./scripts/supabase.sh migration up --local
 	./scripts/supabase.sh test db
+
+# Exercise the production build configuration and function wiring in local Dev.
+check-deployment: venv resolve-requirements test-rls
+	"$(VENV_PYTHON)" scripts/check-deployment.py
 
 # Local Supabase keeps PostgreSQL and Auth data in Docker-managed local volumes.
 run: venv resolve-requirements run-dev

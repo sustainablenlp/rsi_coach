@@ -7,7 +7,7 @@
 - Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
 - The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.
 
-- Aligned Make and GitHub Actions with the installed `cookiecutter` skill. `make run` aliases local Dev. `make release` prepares a local version commit interactively. After review, merge, and CI, the maintainer pushes a matching tag to trigger the production workflow. GitHub Actions verifies the release with local Supabase on the runner, then builds and stages once in Vercel Prod after approval. It applies hosted Supabase migrations before promoting that deployment.
+- Aligned Make and GitHub Actions with the installed `cookiecutter` skill. `make run` aliases local Dev. `make release` prepares a local version commit interactively. After successful main CI, the opt-in release workflow bumps the patch or honors a prepared minor/major version, pushes the matching tag, and calls the existing gated production workflow. Manual tag pushes remain available. GitHub Actions verifies the release with local Supabase on the runner, then builds and stages once in Vercel Prod after approval. It applies hosted Supabase migrations before promoting that deployment.
 - Addressed review findings: Auth defaults to owner-only, Study and Recruiting ignore superseded list responses, and `PUT` updates avoid writes when the submitted values already match. Recruiting updates preserve omitted area notes and clear only explicitly blank areas.
 - Study Library and Recruiting UI/API run on a shared Supabase PostgreSQL schema in Dev and Prod.
 - Dev supports Supabase email/password signup and optional configured social providers. Hosted sign-in uses Google and GitHub and requires the configured owner's Supabase user UUID. The browser auth code lives in `frontend/auth/` and token verification lives in `auth/server.py`.
@@ -27,6 +27,7 @@
 
 ## Verification
 
+- Automatic release checks passed against a temporary Git remote. They covered patch bumping, stale CI, honoring an explicit version, preserving existing tags, and retrying after main had advanced. Workflow YAML and shell syntax checks passed. Hosted GitHub and production deployment were not exercised.
 - Confirmed that the pinned Supabase CLI returns flat settings on the running local stack. The fixed exporter produced the three required variables, and a read-only local PostgreSQL query succeeded with the exported configuration. All 24 unit tests passed.
 - Interactive release checks passed in temporary Git repositories for all three bumps, cancellation, a dirty manifest, dependency setup failure, and a rejected commit. Checks also confirmed that unrelated edits are preserved and the prepared version matches the tag validator.
 - All 21 unit tests passed, including partial opportunity retries and missing columns in the readiness probe. Targeted browser-module checks confirmed account binding and duplicate submission handling. Docker was unavailable for a live local Supabase run.
@@ -38,7 +39,7 @@
 
 1. Start Docker Desktop/OrbStack, run `make test-rls`, then run `make run-dev` and test signup/sign-in and the Study/Recruiting flows.
 2. Add browser/system e2e coverage for sign-up, login, logout, and data isolation.
-3. Configure production Supabase and Vercel variables and redirect URLs. Prepare a release with `make release`, review and merge it, then push the matching tag once CI passes on `main`.
+3. Configure production Supabase and Vercel variables, redirect URLs, and GitHub reviewer policies. Automatic patch releases are on by default and can be paused with `AUTO_PATCH_RELEASE=false`. Use `make release` for a deliberate minor or major bump.
 
 ## Key decisions
 

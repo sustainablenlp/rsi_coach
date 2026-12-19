@@ -71,9 +71,9 @@ def main() -> int:
         original = path.read_bytes()
         current = read_version(original)
         print(f"Current version: {current}")
-        bump = input("Version bump (patch, minor, major): ").strip().lower()
-        if bump not in BUMP_INDEX:
-            raise ValueError("Choose patch, minor, or major")
+        bump = input("Version bump (minor or major): ").strip().lower()
+        if bump not in ("minor", "major"):
+            raise ValueError("Choose minor or major. The workflow prepares patch releases.")
         updated = bump_version(current, bump)
         tag = release_tag(updated)
         prepared = replace_version(original, current, updated)
@@ -96,7 +96,7 @@ def main() -> int:
     except (OSError, subprocess.CalledProcessError):
         print("Git could not commit the release. The prepared pyproject.toml is available for review.", file=sys.stderr)
         return 1
-    print(f"Review and merge the release commit. After CI passes on main, tag the merged revision {tag} and push that tag.")
+    print(f"Review and merge the release commit. After CI passes on main, the release workflow will create {tag}.")
     return 0
 
 

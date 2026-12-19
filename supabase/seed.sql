@@ -1,0 +1,2 @@
+-- Keep local seed data separate from private production records.
+-- Integration and end-to-end tests should create their own fixtures.

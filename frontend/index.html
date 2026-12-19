@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f5f0">
+    <title>Interview Prep · RSI Coach</title>
+    <link rel="stylesheet" href="/frontend/styles.css">
+    <link rel="stylesheet" href="/frontend/study-library.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
+    <script type="module" src="/frontend/app.js"></script>
+  </head>
+  <body>
+    <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title">
+      <a class="wordmark auth-wordmark" href="/" aria-label="RSI Coach home"><span class="mark">R</span><span>RSI<span class="muted">/</span>COACH</span></a>
+      <p class="eyebrow">YOUR PRIVATE WORKSPACE</p>
+      <h1 id="auth-title">Sign in to<br><em>your coach.</em></h1>
+      <p class="lead">Your study materials and recruiting notes are private to your account.</p>
+      <form id="auth-form" class="auth-form" hidden>
+        <label class="field">Email <span>*</span><input id="auth-email" type="email" autocomplete="email" required></label>
+        <label class="field">Password <span>*</span><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required></label>
+        <button id="auth-submit" class="primary-button auth-submit" type="submit" disabled>Sign in</button>
+      </form>
+      <section id="oauth-provider-section" class="oauth-provider-section" hidden aria-label="Third-party sign-in">
+        <p id="oauth-divider" class="oauth-divider" hidden><span>OR CONTINUE WITH</span></p>
+        <div id="oauth-provider-list" class="oauth-provider-list"></div>
+      </section>
+      <p id="auth-switch" class="auth-switch" hidden><span id="auth-switch-label">New here?</span> <button id="auth-mode-toggle" class="text-button" type="button">Create an account</button></p>
+      <p id="auth-message" class="form-error" role="alert"></p>
+    </section>
+    <main id="app-shell" class="shell" hidden>
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="RSI Coach home"><span class="mark">R</span><span>RSI<span class="muted">/</span>COACH</span></a>
+        <span class="edition">INTERVIEW PREP <span class="dot"></span> 2026</span>
+        <div class="account-menu"><span id="account-email"></span><button id="sign-out-button" class="text-button" type="button">Sign out</button></div>
+      </header>
+
+      <nav class="major-tabs" aria-label="Main sections">
+        <button class="major-tab active" data-panel="study-panel" aria-selected="true">Study library <span id="study-nav-count">00</span></button>
+        <button class="major-tab" data-panel="recruiting-panel" aria-selected="false">Recruiting <span id="recruiting-nav-count">00</span></button>
+      </nav>
+
+      <div class="page-panel active" id="study-panel">
+      <section class="intro">
+        <div>
+          <p class="eyebrow">YOUR PERSONAL KNOWLEDGE BASE</p>
+          <h1>Study with<br><em>intention.</em></h1>
+          <p class="lead">A growing library of things you want to know, and how well you know them.</p>
+        </div>
+        <div class="summary-card" aria-live="polite">
+          <span class="summary-label">IN YOUR LIBRARY</span>
+          <strong id="total-count">0</strong>
+          <span class="summary-foot"><span class="summary-line"></span> materials collected</span>
+        </div>
+      </section>
+
+      <section class="library" aria-labelledby="library-heading">
+        <div class="section-heading">
+          <div><p class="eyebrow">THE COLLECTION</p><h2 id="library-heading">Study materials<span class="count" id="visible-count">0</span></h2></div>
+          <button class="primary-button" id="add-button"><span aria-hidden="true">＋</span> Add material</button>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-box"><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search titles, notes, topics…" autocomplete="off"><kbd>⌘ K</kbd></label>
+          <label class="select-wrap"><span class="sr-only">Filter by confidence</span><select id="confidence-filter"><option value="">All confidence</option><option>Low</option><option>Medium</option><option>High</option></select></label>
+          <label class="select-wrap"><span class="sr-only">Sort materials</span><select id="sort"><option value="updated">Recently updated</option><option value="confidence">Lowest confidence first</option><option value="title">Title A–Z</option></select></label>
+        </div>
+
+        <div class="study-browser">
+          <aside class="study-sidebar" aria-label="Browse study materials by category">
+            <p class="sidebar-heading">BROWSE BY TOPIC</p>
+            <nav id="category-tree" class="category-tree"></nav>
+          </aside>
+          <div class="study-results">
+            <div class="active-filters" id="active-filters"></div>
+            <div class="material-list" id="material-list" aria-live="polite"></div>
+            <footer class="list-footer"><span id="footer-count">0 materials</span><span>SMALL STEPS, DEEP KNOWLEDGE <span class="footer-star">✳</span></span></footer>
+          </div>
+        </div>
+      </section>
+      <p class="page-note">Built for the questions that stay with you.</p>
+      </div>
+
+      <div class="page-panel" id="recruiting-panel" hidden>
+        <section class="intro recruiting-intro">
+          <div>
+            <p class="eyebrow">OPPORTUNITIES, IN YOUR OWN WORDS</p>
+            <h1>Make the next<br><em>move yours.</em></h1>
+            <p class="lead">Keep every conversation, detail, and open question together as you explore what’s next.</p>
+          </div>
+          <div class="summary-card" aria-live="polite">
+            <span class="summary-label">OPPORTUNITIES</span>
+            <strong id="recruiting-total-count">00</strong>
+            <span class="summary-foot"><span class="summary-line"></span> in your pipeline</span>
+          </div>
+        </section>
+        <section class="library" aria-labelledby="recruiting-heading">
+          <div class="section-heading">
+            <div><p class="eyebrow">YOUR JOB SEARCH</p><h2 id="recruiting-heading">Opportunities<span class="count" id="recruiting-visible-count">00</span></h2></div>
+            <button class="primary-button" id="add-opportunity-button"><span aria-hidden="true">＋</span> Add opportunity</button>
+          </div>
+          <div class="toolbar">
+            <label class="search-box"><span class="search-icon" aria-hidden="true">⌕</span><input id="recruiting-search" type="search" placeholder="Search companies, conversations, area notes…" autocomplete="off"><kbd>⌘ K</kbd></label>
+            <label class="select-wrap"><span class="sr-only">Filter by recruiting status</span><select id="recruiting-status-filter"><option value="">All statuses</option><option>Researching</option><option>Interviewing</option><option>Offer</option><option>Closed</option></select></label>
+            <label class="select-wrap"><span class="sr-only">Filter or sort by area</span><select id="recruiting-area-filter"><option value="">All areas</option></select></label>
+            <label class="select-wrap"><span class="sr-only">Sort opportunities</span><select id="recruiting-sort"><option value="updated">Recently active</option><option value="company">Company A–Z</option><option value="area">Selected area A–Z</option></select></label>
+          </div>
+          <div class="material-list recruiting-list" id="recruiting-list" aria-live="polite"></div>
+          <footer class="list-footer"><span id="recruiting-footer-count">0 opportunities</span><span>GOOD QUESTIONS MAKE GOOD DECISIONS <span class="footer-star">✳</span></span></footer>
+        </section>
+        <p class="page-note">Keep track of what matters to you.</p>
+      </div>
+    </main>
+
+    <dialog id="material-dialog" class="material-dialog">
+      <form id="material-form">
+        <div class="dialog-top"><div><p class="eyebrow" id="form-eyebrow">ADD TO YOUR LIBRARY</p><h2 id="form-title">New material</h2></div><button class="close-button" type="button" id="close-dialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="material-id">
+        <label class="field">Title <span>*</span><input id="title" name="title" required maxlength="200" placeholder="e.g. Attention Is All You Need"></label>
+        <label class="field">Link <span>*</span><input id="url" name="url" type="url" required placeholder="https://..."></label>
+        <div class="field-row">
+          <label class="field">Category <span>*</span><input id="category" name="category" list="category-options" required placeholder="e.g. LLM"><datalist id="category-options"><option value="Coding"><option value="Machine Learning"><option value="Transformer"><option value="LLM"><option value="Agent"><option value="System Design"></datalist></label>
+          <label class="field">Sub-category<input id="subcategory" name="subcategory" maxlength="120" placeholder="e.g. Pre-training"></label>
+        </div>
+        <label class="field">Study notes<textarea id="notes" name="notes" rows="4" placeholder="Capture questions, insights, and things to revisit…"></textarea></label>
+        <fieldset class="confidence-field"><legend>Confidence</legend><div class="confidence-options"><label><input type="radio" name="confidence" value="Low" checked><span class="confidence-choice low-choice"><i></i> Low</span></label><label><input type="radio" name="confidence" value="Medium"><span class="confidence-choice medium-choice"><i></i> Medium</span></label><label><input type="radio" name="confidence" value="High"><span class="confidence-choice high-choice"><i></i> High</span></label></div></fieldset>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <div class="dialog-actions"><button class="text-button" type="button" id="cancel-dialog">Cancel</button><button class="primary-button" type="submit" id="save-button">Save material <span aria-hidden="true">↗</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog id="opportunity-dialog" class="material-dialog recruiting-dialog">
+      <form id="opportunity-form">
+        <div class="dialog-top"><div><p class="eyebrow" id="opportunity-form-eyebrow">ADD TO YOUR PIPELINE</p><h2 id="opportunity-form-title">New opportunity</h2></div><button class="close-button" type="button" data-close="opportunity-dialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="opportunity-id">
+        <div class="field-row">
+          <label class="field">Company <span>*</span><input id="opportunity-company" name="company" required maxlength="160" placeholder="e.g. Acme AI"></label>
+          <label class="field">Role <span>*</span><input id="opportunity-role" name="role" required maxlength="160" placeholder="e.g. Senior ML Engineer"></label>
+        </div>
+        <div class="field-row">
+          <label class="field">Job link<input id="opportunity-job-url" name="job_url" type="url" placeholder="https://..."></label>
+          <label class="field">Status<select id="opportunity-status" name="status"><option>Researching</option><option>Interviewing</option><option>Offer</option><option>Closed</option></select></label>
+        </div>
+        <label class="field">Opportunity notes<textarea id="opportunity-notes" name="notes" rows="3" placeholder="Role context, people to follow up with, questions to ask…"></textarea></label>
+        <div class="area-fields-heading"><span class="eyebrow">WHAT MATTERS TO YOU</span><span>Free-text notes by area</span></div>
+        <p id="opportunity-area-status" role="status" hidden>Area notes are unavailable. Saving will preserve existing area notes.</p>
+        <div class="area-fields" id="opportunity-area-fields"></div>
+        <p class="form-error" id="opportunity-form-error" role="alert"></p>
+        <div class="dialog-actions"><button class="text-button" type="button" data-close="opportunity-dialog">Cancel</button><button class="primary-button" type="submit" id="save-opportunity-button">Save opportunity <span aria-hidden="true">↗</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog id="conversation-dialog" class="material-dialog">
+      <form id="conversation-form">
+        <div class="dialog-top"><div><p class="eyebrow">ADD TO THE CONVERSATION LOG</p><h2 id="conversation-company-title">New conversation</h2></div><button class="close-button" type="button" data-close="conversation-dialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="conversation-opportunity-id">
+        <div class="field-row">
+          <label class="field">Date <span>*</span><input id="conversation-date" name="conversation_date" type="date" required></label>
+          <label class="field">Contact<input id="conversation-contact" name="contact" maxlength="160" placeholder="Name"></label>
+        </div>
+        <label class="field">Contact role<input id="conversation-contact-role" name="contact_role" maxlength="120" placeholder="Recruiter, hiring manager, interviewer…"></label>
+        <label class="field">Conversation notes <span>*</span><textarea id="conversation-notes" name="notes" rows="6" required placeholder="What did you learn? What should you follow up on?"></textarea></label>
+        <p class="form-error" id="conversation-form-error" role="alert"></p>
+        <div class="dialog-actions"><button class="text-button" type="button" data-close="conversation-dialog">Cancel</button><button class="primary-button" type="submit">Save conversation <span aria-hidden="true">↗</span></button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

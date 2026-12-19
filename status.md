@@ -1,0 +1,48 @@
+# Work status
+
+## Current state
+
+- Expanded the production release runbook with Vercel and Supabase project setup, a runtime and release credential map, and the manual OAuth check on the live domain.
+- Fixed local startup for Supabase CLI status responses with a flat variable map. The Dev launcher reads the pinned CLI's JSON status output and replaces `.env.local` only after validating all required settings.
+- Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
+- The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.
+
+- Aligned Make and GitHub Actions with the installed `cookiecutter` skill. `make run` aliases local Dev. `make release` prepares a local version commit interactively. After review, merge, and CI, the maintainer pushes a matching tag to trigger the production workflow. GitHub Actions verifies the release with local Supabase on the runner, then builds and stages once in Vercel Prod after approval. It applies hosted Supabase migrations before promoting that deployment.
+- Addressed review findings: Auth defaults to owner-only, Study and Recruiting ignore superseded list responses, and `PUT` updates avoid writes when the submitted values already match. Recruiting updates preserve omitted area notes and clear only explicitly blank areas.
+- Study Library and Recruiting UI/API run on a shared Supabase PostgreSQL schema in Dev and Prod.
+- Dev supports Supabase email/password signup and optional configured social providers. Hosted sign-in uses Google and GitHub and requires the configured owner's Supabase user UUID. The browser auth code lives in `frontend/auth/` and token verification lives in `auth/server.py`.
+- Study and Recruiting own their backend logic in `study/` and `recruiting/`. Their browser code lives in separate modules under `frontend/`. `app.py` coordinates HTTP requests. Dev and Prod use native PostgreSQL exclusively and Supabase migrations own the schema.
+- Updated the UI styling with Miakito-inspired cool neutrals, botanical green accents, and rounded card surfaces across Study and Recruiting.
+- Moved browser assets into `frontend/`, updated server static routes and app module imports, and extended the cookiecutter modularization guidance.
+- API routes require and server-validate Supabase bearer tokens. Database requests carry verified claims in a transaction and run under the `authenticated` PostgreSQL role.
+- Added `user_id` ownership columns, explicit table/sequence grants, and RLS policies for all four tables. Recruiting child policies also enforce parent opportunity ownership.
+- Added pgTAP coverage for cross-user visibility, forged owner inserts, and owner transfer attempts. The tag-triggered GitHub workflow runs unit and RLS checks before production migration and deployment.
+
+## Active work / blockers
+
+- Local PostgreSQL/RLS tests still need execution: Docker Desktop is installed but its daemon was stopped at last check.
+- Production owner enrollment, provider credentials, Vercel variables, and Auth redirect URLs need configuration before release.
+- CI/CD requires GitHub production environment credentials. Configure both production reviewer policies and the release probe secret before enabling release credentials. Workflow deployment is pending.
+- Browser/system end-to-end tests remain to add.
+
+## Verification
+
+- Confirmed that the pinned Supabase CLI returns flat settings on the running local stack. The fixed exporter produced the three required variables, and a read-only local PostgreSQL query succeeded with the exported configuration. All 24 unit tests passed.
+- Interactive release checks passed in temporary Git repositories for all three bumps, cancellation, a dirty manifest, dependency setup failure, and a rejected commit. Checks also confirmed that unrelated edits are preserved and the prepared version matches the tag validator.
+- All 21 unit tests passed, including partial opportunity retries and missing columns in the readiness probe. Targeted browser-module checks confirmed account binding and duplicate submission handling. Docker was unavailable for a live local Supabase run.
+- `make VENV=.venv312 PYTHON=python3.12 tests` passed (13 tests), including hosted Auth without Vercel system variables and no-op or targeted area updates. JavaScript syntax and simulated out-of-order response checks passed locally.
+- SQL RLS and browser sign-in changes still need validation against a running local Supabase stack. Docker Desktop could not be opened in this session, and `docker info` reports no daemon socket.
+- No hosted production migration/deployment has been run.
+
+## Next steps
+
+1. Start Docker Desktop/OrbStack, run `make test-rls`, then run `make run-dev` and test signup/sign-in and the Study/Recruiting flows.
+2. Add browser/system e2e coverage for sign-up, login, logout, and data isolation.
+3. Configure production Supabase and Vercel variables and redirect URLs. Prepare a release with `make release`, review and merge it, then push the matching tag once CI passes on `main`.
+
+## Key decisions
+
+- Supabase Auth uses email/password in Dev and Google/GitHub in Prod. Both production provider identities should resolve to the same pre-enrolled owner UUID.
+- The API validates access tokens with Supabase Auth and scopes each PostgreSQL transaction to `authenticated` with verified `auth.uid()` claims.
+- Authorization is owner-per-row; no admin, shared records, or service-role application access.
+- RLS protects parent and child recruiting records in local and hosted Supabase alike.

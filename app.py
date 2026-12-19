@@ -2,6 +2,7 @@
 """Route HTTP requests for local Dev and the Vercel API function."""
 
 import json
+import logging
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +19,7 @@ ROOT = Path(__file__).parent
 HOST = os.environ.get("RSI_COACH_HOST", "127.0.0.1")
 PORT = int(os.environ.get("RSI_COACH_PORT", "8000"))
 MAX_JSON_BYTES = 1_000_000
+logger = logging.getLogger(__name__)
 
 HTML = "text/html; charset=utf-8"
 CSS = "text/css; charset=utf-8"
@@ -45,7 +47,32 @@ def json_body(handler: BaseHTTPRequestHandler) -> dict:
     return value
 
 
+def request_route_label(path: str) -> str:
+    """Use fixed route labels, never the raw request target or its query."""
+    path = path.partition("?")[0]
+    if path in STATIC_ASSETS or path in (
+        "/api/config", "/api/materials", "/api/categories", "/api/stats",
+        "/api/recruiting", "/api/recruiting/areas", "/api/release/check",
+    ):
+        return path
+    parts = path.strip("/").split("/")
+    if len(parts) == 3 and parts[0] == "api" and parts[1] in ("materials", "recruiting") and parts[2].isdigit():
+        return "/api/materials/:id" if parts[1] == "materials" else "/api/recruiting/:id"
+    if len(parts) == 4 and parts[:2] == ["api", "recruiting"] and parts[2].isdigit() and parts[3] == "conversations":
+        return "/api/recruiting/:id/conversations"
+    return "other"
+
+
 class RequestHandler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-") -> None:
+        # The base handler logs the complete request target, including query values.
+        method = self.command if self.command in ("GET", "POST", "PUT", "HEAD", "OPTIONS", "DELETE", "PATCH") else "other"
+        self.log_message("%s %s status=%s", method, request_route_label(getattr(self, "path", "")), code)
+
+    def log_error(self, format, *args) -> None:
+        # Malformed HTTP requests can include untrusted data in parser errors.
+        self.log_message("HTTP request error")
+
     def send_json(self, value: object, status: int = 200) -> None:
         payload = json.dumps(value, default=str).encode()
         self.send_response(status)
@@ -92,6 +119,11 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Not found"}, 404)
 
     def do_POST(self) -> None:
+        route = request_route_label(self.path)
+        logger.warning(
+            "POST received: route=%s authorization_present=%s",
+            route, bool(self.headers.get("Authorization")),
+        )
         if urlparse(self.path).path == "/api/release/check":
             if not release_probe_authorized(self.headers.get("Authorization", "")):
                 self.send_json({"error": "Not found"}, 404)

@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Corrected the framework-free Vercel API route depths after inspecting the failed release artifact. Verified a local Vercel CLI 69.2.0 build produces all three route depths; all 30 unit tests passed. Added safe smoke HTTP status/error diagnostics and POST-entry logging without logging credentials or raw request targets.
+
 - Added an explicit production event gate. PRs and feature branch pushes remain limited to local, secret-free CI checks.
 - Addressed the release review. Study edits preserve untouched fields from other tabs, and PR deployment checks authenticate a disposable local account and verify real Study and Recruiting reads.
 - CI now runs a local deployment smoke check on pull requests and pushes. Tagged releases rerun the same checks before contacting production.

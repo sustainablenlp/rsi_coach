@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FUNCTION = ROOT / "api" / "[...path].py"
+FUNCTION = ROOT / "api" / "[path].py"
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 REQUEST_TIMEOUT = 5
 

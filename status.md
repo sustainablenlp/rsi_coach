@@ -2,6 +2,7 @@
 
 ## Current state
 
+- Expanded the production release runbook with Vercel and Supabase project setup, a runtime and release credential map, and the manual OAuth check on the live domain.
 - Fixed local startup for Supabase CLI status responses with a flat variable map. The Dev launcher reads the pinned CLI's JSON status output and replaces `.env.local` only after validating all required settings.
 - Addressed the branch review: bound outgoing browser requests to the active account, guarded concurrent form submissions, preserved omitted opportunity fields on repeatable edits, and made release readiness execute the application's database reads.
 - The release now checks the staged app's production database connection, lists pending migrations, requires a plan-bound backup approval for schema changes, and verifies owner-scoped database reads before assigning traffic.

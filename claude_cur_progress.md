@@ -2,6 +2,7 @@
 
 ## Completed
 
+- Audited the production release instructions against the workflow and documented project setup, environment variables, migration approvals, and post-promotion sign-in verification.
 - Fixed the `make run-dev` status exporter to accept flat and nested Supabase CLI JSON, report missing settings, and preserve the previous local environment file when export fails.
 - Updated `make release` to prepare an interactive local version commit. The maintainer reviews and merges the commit, then pushes the version tag after CI passes on `main`.
 - Fixed the four branch review findings covering cross-tab account races, duplicate form submissions, stale opportunity fields, and production database readiness.
